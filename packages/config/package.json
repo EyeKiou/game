@@ -1,0 +1,1 @@
+{"name":"@gameon/config","version":"0.1.0","private":true,"type":"module","exports":{"./tailwind":"./tailwind.ts","./typescript":"./tsconfig.base.json"}}
