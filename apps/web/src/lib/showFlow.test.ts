@@ -42,8 +42,31 @@ describe("nextStep", () => {
     expect(actions({ state: "LEADERBOARD", leaderboardVisible: true })).toEqual(
       ["toggle-leaderboard", "next-step"],
     );
+  });
+  it("runs the audience vote before revealing the winner", () => {
+    const last: Partial<GameHostState> = {
+      state: "LEADERBOARD",
+      leaderboardVisible: true,
+      queue: [],
+    };
+    expect(actions(last)).toEqual(["toggle-voting"]);
+    const vote = { participantId: "a", choice: "Maria" };
     expect(
-      actions({ state: "LEADERBOARD", leaderboardVisible: true, queue: [] }),
+      actions({ ...last, audienceVotingEnabled: true, audienceVotes: [vote] }),
+    ).toEqual(["toggle-voting", "reveal-votes"]);
+    expect(
+      actions({ ...last, audienceResults: [{ choice: "Maria", votes: 1 }] }),
     ).toEqual(["next-step"]);
+  });
+  it("lets the host skip a vote nobody answered", () => {
+    expect(
+      actions({
+        state: "LEADERBOARD",
+        leaderboardVisible: true,
+        queue: [],
+        audienceVotingEnabled: true,
+        audienceVotes: [],
+      }),
+    ).toEqual(["toggle-voting", "next-step"]);
   });
 });

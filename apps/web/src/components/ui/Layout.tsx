@@ -24,6 +24,18 @@ export function Brand({ className = "text-xl" }: { className?: string }) {
   );
 }
 
+/** First focusable element on a page: jumps keyboard users past the header to #main. */
+export function SkipLink() {
+  return (
+    <a
+      href="#main"
+      className="fixed top-3 left-3 z-50 -translate-y-[200%] rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white shadow-bar transition-transform focus:translate-y-0"
+    >
+      Skip to content
+    </a>
+  );
+}
+
 const widths = { phone: "max-w-lg", medium: "max-w-5xl", wide: "max-w-6xl" };
 
 export function Page({
@@ -38,6 +50,7 @@ export function Page({
 }) {
   return (
     <div className="min-h-dvh bg-stage">
+      <SkipLink />
       {/* Not sticky: the host keeps its show controls pinned instead. */}
       <header className="border-b border-line/70 bg-navy/85">
         <div
@@ -51,7 +64,10 @@ export function Page({
         </div>
       </header>
       <main
+        id="main"
+        tabIndex={-1}
         className={cx(
+          "outline-none",
           "mx-auto grid gap-5 px-4 pt-6 pb-28 sm:px-6 sm:pt-8",
           widths[width],
         )}

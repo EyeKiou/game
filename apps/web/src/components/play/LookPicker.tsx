@@ -47,7 +47,7 @@ export function LookPicker({
   return (
     <>
       <Field label={t.avatar} group>
-        <div className="grid grid-cols-6 gap-2">
+        <div className="grid grid-cols-4 gap-2 min-[400px]:grid-cols-6">
           {avatars.map((option) => (
             <button
               type="button"
@@ -55,7 +55,7 @@ export function LookPicker({
               aria-pressed={avatar === option}
               onClick={() => onAvatar(option)}
               className={cx(
-                "aspect-square rounded-xl bg-raised text-2xl",
+                "aspect-square min-h-11 touch-manipulation rounded-xl bg-raised text-2xl",
                 avatar === option && "ring-2 ring-cyan",
               )}
             >
@@ -69,13 +69,15 @@ export function LookPicker({
           <img
             src={photo}
             alt={t.selfie}
+            width={44}
+            height={44}
             className="size-11 rounded-xl object-cover"
           />
         )}
         <label
           className={cx(
             buttonClass(),
-            "flex-1 cursor-pointer focus-within:outline-2 focus-within:outline-cyan",
+            "flex-1 cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-cyan",
           )}
         >
           <Camera size={18} aria-hidden />

@@ -1,5 +1,5 @@
 "use client";
-import { Search, Trash2 } from "lucide-react";
+import { Loader2, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useDashboard } from "@/components/dashboard/DashboardProvider";
 import { LoadingGrid, PageHeader } from "@/components/dashboard/DashboardUI";
@@ -98,9 +98,12 @@ export default function EventsPage() {
               />
               <Input
                 type="search"
+                name="q"
+                autoComplete="off"
+                spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name or room code"
+                placeholder="Search by name or room code…"
                 className="pl-11"
               />
             </label>
@@ -127,7 +130,15 @@ export default function EventsPage() {
                       onClick={() => void remove(event)}
                       className="hover:text-danger"
                     >
-                      <Trash2 size={16} aria-hidden />
+                      {busy === event.roomCode ? (
+                        <Loader2
+                          size={16}
+                          aria-hidden
+                          className="animate-spin motion-reduce:animate-none"
+                        />
+                      ) : (
+                        <Trash2 size={16} aria-hidden />
+                      )}
                     </Button>
                   }
                 />

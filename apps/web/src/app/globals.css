@@ -47,6 +47,12 @@
       transform: translateY(12px);
     }
   }
+  --animate-grow: grow 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
   --animate-trophy: trophy 1.2s ease-in-out infinite alternate;
   @keyframes trophy {
     from {
@@ -106,7 +112,23 @@
   h1,
   h2,
   h3 {
-    @apply font-display leading-tight font-bold tracking-tight wrap-anywhere;
+    @apply font-display leading-tight font-bold tracking-tight text-balance wrap-anywhere;
+  }
+  /* No double-tap zoom delay on taps. */
+  a,
+  button,
+  summary,
+  label,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+  /* Native option lists follow the dark theme on every platform. */
+  select option,
+  select optgroup {
+    background-color: var(--color-canvas);
+    color: #fff;
   }
   button:not(:disabled),
   summary,

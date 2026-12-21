@@ -1,6 +1,6 @@
 "use client";
 import { ExternalLink, House, QrCode } from "lucide-react";
-import { use, useState } from "react";
+import { type KeyboardEvent, use, useState } from "react";
 import { ControlBar } from "@/components/host/ControlBar";
 import { HostLogin } from "@/components/host/HostLogin";
 import { PlayersTab } from "@/components/host/PlayersTab";
@@ -54,6 +54,22 @@ export default function HostPage({
       </Page>
     );
 
+  /** Arrow keys, Home and End move between tabs, as the ARIA tabs pattern expects. */
+  function onTabKey(e: KeyboardEvent<HTMLButtonElement>) {
+    const at = tabs.indexOf(tab);
+    const keys: Partial<Record<string, Tab>> = {
+      ArrowRight: tabs[(at + 1) % tabs.length],
+      ArrowLeft: tabs[(at - 1 + tabs.length) % tabs.length],
+      Home: tabs[0],
+      End: tabs[tabs.length - 1],
+    };
+    const next = keys[e.key];
+    if (!next) return;
+    e.preventDefault();
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  }
+
   const people = mergePeople(snapshot, game);
   const pending = people.filter((p) => p.status === "PENDING").length;
 
@@ -74,11 +90,7 @@ export default function HostPage({
             <QrCode size={18} aria-hidden />
             {snapshot.qrVisible ? "Hide QR code" : "Show QR code"}
           </Button>
-          <ButtonLink
-            target="_blank"
-            rel="noreferrer"
-            href={`/tv/${code}`}
-          >
+          <ButtonLink target="_blank" rel="noreferrer" href={`/tv/${code}`}>
             <ExternalLink size={18} aria-hidden />
             Open TV screen
           </ButtonLink>
@@ -89,7 +101,7 @@ export default function HostPage({
         <p className="text-xs font-semibold tracking-[0.2em] text-muted uppercase">
           Host dashboard
         </p>
-        <h1 className="text-3xl sm:text-4xl">{snapshot.title}</h1>
+        <h1 className="text-3xl text-balance sm:text-4xl">{snapshot.title}</h1>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="inline-flex items-center gap-2 rounded-full bg-panel px-3 py-1 ring-1 ring-line">
             <span className="text-muted">Room</span>
@@ -97,7 +109,10 @@ export default function HostPage({
           </span>
           <span className="inline-flex items-center gap-2 rounded-full bg-panel px-3 py-1 ring-1 ring-line">
             <LiveDot on={snapshot.counts.connected > 0} />
-            {snapshot.counts.connected} online
+            <span className="tabular-nums">
+              {snapshot.counts.connected}
+            </span>{" "}
+            online
           </span>
         </div>
       </div>
@@ -115,7 +130,9 @@ export default function HostPage({
             id={`tab-${name}`}
             aria-controls="host-panel"
             aria-selected={tab === name}
+            tabIndex={tab === name ? 0 : -1}
             onClick={() => setTab(name)}
+            onKeyDown={onTabKey}
             className={cx(
               "flex min-h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition",
               tab === name

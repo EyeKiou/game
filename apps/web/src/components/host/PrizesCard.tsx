@@ -1,4 +1,5 @@
-import { type FormEvent, useRef } from "react";
+import { LoaderCircle } from "lucide-react";
+import { type FormEvent, useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -8,6 +9,7 @@ import {
   List,
   ListRow,
   Select,
+  useConfirm,
 } from "@/components/ui";
 import type { Send } from "@/hooks/useHostRoom";
 import type { GameHostState } from "@gameon/types";
@@ -34,6 +36,8 @@ export function PrizesCard({
   const employees = game.participantPrivateState.filter(
     (p) => p.category === "EMPLOYEE",
   );
+  const { confirm, dialog } = useConfirm();
+  const [adding, setAdding] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const pointsRef = useRef<HTMLInputElement>(null);
   const taken = new Set(game.prizes.map((p) => p.name.toLowerCase()));
@@ -47,15 +51,18 @@ export function PrizesCard({
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
+    setAdding(true);
     const added = await send("prizes", {
       action: "add",
       name: data.get("name"),
       bonusPoints: Number(data.get("points")),
     });
+    setAdding(false);
     if (added) form.reset();
   }
   return (
     <Card title="Prizes">
+      {dialog}
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => void add(e)}
@@ -66,7 +73,8 @@ export function PrizesCard({
             name="name"
             required
             maxLength={100}
-            placeholder="e.g. Weekend Spa Voucher"
+            autoComplete="off"
+            placeholder="e.g. Weekend Spa Voucher…"
           />
         </Field>
         <Field label="Bonus points" className="w-28">
@@ -74,11 +82,24 @@ export function PrizesCard({
             ref={pointsRef}
             name="points"
             type="number"
+            inputMode="numeric"
             min={0}
             defaultValue={0}
           />
         </Field>
-        <Button type="submit" className="min-h-12">
+        <Button
+          type="submit"
+          className="min-h-12"
+          disabled={adding}
+          aria-busy={adding}
+        >
+          {adding && (
+            <LoaderCircle
+              size={18}
+              className="animate-spin motion-reduce:animate-none"
+              aria-hidden
+            />
+          )}
           Add prize
         </Button>
       </form>
@@ -138,7 +159,15 @@ export function PrizesCard({
                     </Select>
                     <Button
                       variant="quiet"
-                      onClick={() =>
+                      onClick={async () =>
+                        (await confirm({
+                          title: `Remove ${prize.name}?`,
+                          body: winner
+                            ? `${winner.firstName} no longer has this prize.`
+                            : "You can add it again later.",
+                          confirmLabel: "Remove prize",
+                          danger: true,
+                        })) &&
                         void send("prizes", { action: "remove", id: prize.id })
                       }
                     >

@@ -24,7 +24,11 @@ export function AccountForm({
     setError("");
     setBusy(true);
     try {
-      await enter(mode, String(form.get("email")), String(form.get("password")));
+      await enter(
+        mode,
+        String(form.get("email")),
+        String(form.get("password")),
+      );
       onDone();
     } catch (err) {
       setError(errorMessage(err, t.sendFailed));
@@ -53,6 +57,7 @@ export function AccountForm({
           required
           maxLength={254}
           autoComplete="username"
+          spellCheck={false}
         />
       </Field>
       <Field label={t.password} hint={isNew ? t.passwordHint : undefined}>

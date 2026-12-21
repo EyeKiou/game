@@ -26,15 +26,16 @@ export function PeopleWall({
             compact
               ? "flex items-center gap-3 p-2 pr-5"
               : "grid w-[clamp(8rem,11vw,14rem)] gap-2 p-3 text-center",
-            isLit(person.id) && "shadow-[0_0_40px_rgb(34_211_238/45%)] ring-4 ring-cyan",
+            isLit(person.id) &&
+              "shadow-[0_0_40px_rgb(34_211_238/45%)] ring-4 ring-cyan",
           )}
         >
           <Avatar person={person} size={compact ? "sm" : "fill"} />
-          <span className="truncate">{person.firstName}</span>
+          <span className="min-w-0 truncate">{person.firstName}</span>
         </li>
       ))}
       {people.length > maxShown && (
-        <li className="self-center rounded-2xl bg-panel px-5 py-3 text-tv-sm font-semibold text-muted">
+        <li className="self-center rounded-2xl bg-panel px-5 py-3 text-tv-sm font-semibold text-muted tabular-nums">
           +{people.length - maxShown}
         </li>
       )}

@@ -24,7 +24,9 @@ export function TvHeader({
         <p className="text-tv-sm text-muted">{subtitle}</p>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        {offline && <Badge tone="warning">Reconnecting…</Badge>}
+        <span role="status">
+          {offline && <Badge tone="warning">Reconnecting…</Badge>}
+        </span>
         {children}
         <Button
           aria-pressed={sound.enabled}

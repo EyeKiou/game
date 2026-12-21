@@ -1,5 +1,12 @@
 "use client";
-import { Check, Gamepad2, MonitorPlay, QrCode, Sparkles } from "lucide-react";
+import {
+  Check,
+  Gamepad2,
+  Loader2,
+  MonitorPlay,
+  QrCode,
+  Sparkles,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { PageHeader } from "@/components/dashboard/DashboardUI";
@@ -35,6 +42,11 @@ export default function NewEventPage() {
 
   async function create(e: FormEvent) {
     e.preventDefault();
+    // The button stays enabled until the request starts, so explain a blank name inline.
+    if (!title.trim()) {
+      setError("Give your event a name first.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -86,9 +98,10 @@ export default function NewEventPage() {
                 required
                 maxLength={100}
                 autoFocus
+                autoComplete="off"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="EYEKIOU Christmas Party"
+                placeholder="EYEKIOU Christmas Party…"
                 className="min-h-14 text-lg"
               />
             </Field>
@@ -97,9 +110,17 @@ export default function NewEventPage() {
               type="submit"
               variant="primary"
               size="lg"
-              disabled={busy || !title.trim()}
+              disabled={busy}
             >
-              <Sparkles size={18} aria-hidden />
+              {busy ? (
+                <Loader2
+                  size={18}
+                  aria-hidden
+                  className="animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <Sparkles size={18} aria-hidden />
+              )}
               {busy ? "Creating…" : "Create event and open host screen"}
             </Button>
           </form>

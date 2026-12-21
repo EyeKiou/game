@@ -19,6 +19,42 @@ export type NextStep = {
 
 const control = (action: string): HostRequest => ["control", { action }];
 
+/**
+ * After the last game: the audience predicts the winner on their phones, the TV
+ * shows the votes as bars, then the podium reveals who actually won.
+ */
+function finale(game: GameHostState, showWinner: HostRequest[]): NextStep {
+  const votes = game.audienceVotes?.length ?? 0;
+  const toggleVoting = control("toggle-voting");
+  if (game.audienceVotingEnabled)
+    return votes
+      ? {
+          step: 3,
+          label: "Show vote results",
+          hint: `${votes} vote${votes === 1 ? "" : "s"} in. Close the vote and show the bars.`,
+          requests: [toggleVoting, control("reveal-votes")],
+        }
+      : {
+          step: 3,
+          label: "Skip to the winner",
+          hint: "Waiting for votes. Phones show every player to pick from.",
+          requests: [toggleVoting, ...showWinner],
+        };
+  if (game.audienceResults?.length)
+    return {
+      step: 3,
+      label: "Show the winner",
+      hint: "The audience has spoken. Now the real result.",
+      requests: showWinner,
+    };
+  return {
+    step: 3,
+    label: "Open the audience vote",
+    hint: "That was the last game. Everyone predicts the winner on their phone.",
+    requests: [toggleVoting],
+  };
+}
+
 /** The one thing the host should do next, and the requests that do it. */
 export function nextStep(game: GameHostState): NextStep {
   const advance = control("next-step");
@@ -81,12 +117,7 @@ export function nextStep(game: GameHostState): NextStep {
             hint: `Up next: ${game.queue[1]!.title.en}`,
             requests: [...hideBoard, advance],
           }
-        : {
-            step: 3,
-            label: "Show the winner",
-            hint: "That was the last game.",
-            requests: [...showBoard, advance],
-          };
+        : finale(game, [...showBoard, advance]);
     case "FINAL_PODIUM":
       return {
         step: null,

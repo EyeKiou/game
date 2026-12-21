@@ -48,11 +48,15 @@ export function useTvRoom(code: string) {
   return { snapshot, game, error, offline };
 }
 
-/** Steps the highlight through the candidates while contestants are being chosen. */
+/**
+ * Steps the highlight through the candidates while contestants are being chosen.
+ * With reduced motion the roulette is skipped and only the chosen players light up.
+ */
 export function useSpotlight(spotlight?: GamePublicState["spotlight"]) {
   const [highlighted, setHighlighted] = useState("");
   useEffect(() => {
     if (!spotlight?.active || !spotlight.candidateIds.length) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let index = 0;
     const id = window.setInterval(() => {
       setHighlighted(

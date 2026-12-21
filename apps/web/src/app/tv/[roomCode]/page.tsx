@@ -10,7 +10,7 @@ import {
   SkipForward,
   Square,
 } from "lucide-react";
-import { use, useEffect, useState } from "react";
+import { memo, use, useEffect, useState } from "react";
 import { GameBrief } from "@/components/games/GameBrief";
 import { GameIcon } from "@/components/games/GameIcon";
 import { Leaderboard } from "@/components/tv/Leaderboard";
@@ -53,7 +53,9 @@ export default function TvPage({
         {error ? (
           <ErrorText>{error}</ErrorText>
         ) : (
-          <p className="text-muted">Loading…</p>
+          <p className="text-muted" role="status">
+            Loading…
+          </p>
         )}
       </Page>
     );
@@ -80,6 +82,8 @@ export default function TvPage({
               <img
                 className="size-24 rounded-xl bg-white p-1.5 ring-4 ring-brand/40"
                 src={qr}
+                width={96}
+                height={96}
                 alt="Scan to join the room"
               />
             )}
@@ -92,8 +96,11 @@ export default function TvPage({
   );
 }
 
-/** A TV cannot scroll, so each moment of the show gets one scene. */
-function Scene({
+/**
+ * A TV cannot scroll, so each moment of the show gets one scene.
+ * Memoised: the page re-renders on every clock tick, the scene only when the room changes.
+ */
+const Scene = memo(function Scene({
   snapshot,
   game,
   qr,
@@ -152,11 +159,41 @@ function Scene({
       </>
     );
   }
+  // The audience predicts the winner while the vote is open, then sees the bars.
+  if (game.audienceVotingEnabled && !playing)
+    return (
+      <section className="my-auto grid justify-items-center gap-[3vh] text-center">
+        <p className="text-tv-sm font-semibold tracking-[0.3em] text-cyan uppercase">
+          Audience vote · Ψήφος κοινού
+        </p>
+        <h1 className="text-tv-xl leading-none text-balance">
+          <span className="text-signature">Who will win?</span>
+        </h1>
+        <p className="text-tv-md text-muted">
+          Ποιος θα κερδίσει; Vote now on your phone.
+        </p>
+        <PeopleWall
+          people={connected.filter((p) => p.category === "EMPLOYEE")}
+          compact
+        />
+      </section>
+    );
   if (game.audienceResults.length > 0 && !playing)
     return (
-      <section className="my-auto grid gap-6 text-tv-md">
-        <h1 className="text-tv-lg">Audience vote · Ψήφος κοινού</h1>
-        <VoteResults results={game.audienceResults} />
+      <section className="mx-auto my-auto grid w-full max-w-[min(90vw,110rem)] gap-[2.5vh]">
+        <div className="text-center">
+          <p className="text-tv-sm font-semibold tracking-[0.3em] text-cyan uppercase">
+            The audience predicts · Το κοινό προβλέπει
+          </p>
+          <h1 className="text-tv-lg text-balance">
+            Who will win? · Ποιος θα κερδίσει;
+          </h1>
+        </div>
+        <VoteResults
+          results={game.audienceResults.slice(0, 8)}
+          people={snapshot.participants}
+          size="tv"
+        />
       </section>
     );
   if (game.leaderboardVisible && !playing)
@@ -179,7 +216,7 @@ function Scene({
       )}
     </>
   );
-}
+});
 
 function GameTitle({ game }: { game: GamePublicState }) {
   const seconds = useSecondsLeft(game);
@@ -202,6 +239,8 @@ function GameTitle({ game }: { game: GamePublicState }) {
         <div className="text-right">
           <b
             key={seconds <= 5 ? seconds : "calm"}
+            role="timer"
+            aria-label={`${seconds} seconds left${game.timer.paused ? ", paused" : ""}`}
             className={cx(
               "inline-grid min-w-[1.6em] place-items-center rounded-[0.3em] px-[0.2em] font-display text-tv-xl leading-none tabular-nums ring-[0.04em]",
               seconds <= 5 && !game.timer.paused
@@ -236,7 +275,10 @@ function Cue({ cue }: { cue: string }) {
     cue.startsWith(prefix),
   ) ?? ["", Bell, "Buzzer"];
   return (
-    <div className="fixed right-8 bottom-8 flex animate-fade-out items-center gap-3 rounded-2xl bg-signature px-6 py-4 text-tv-sm font-bold shadow-glow">
+    <div
+      role="status"
+      className="fixed right-8 bottom-8 flex animate-fade-out items-center gap-3 rounded-2xl bg-signature px-6 py-4 text-tv-sm font-bold shadow-glow"
+    >
       <Icon aria-hidden />
       {label}
     </div>

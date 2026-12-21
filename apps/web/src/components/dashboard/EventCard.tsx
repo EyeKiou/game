@@ -47,7 +47,7 @@ export function EventCard({
         </span>
       </div>
       <div className="grid content-start gap-4 p-5">
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <h3 className="text-lg leading-snug">{event.title}</h3>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span className="flex items-center gap-1.5">
@@ -91,6 +91,7 @@ export function EventCard({
           >
             <MonitorPlay size={16} aria-hidden />
             TV screen
+            <span className="sr-only"> (opens in a new tab)</span>
           </ButtonLink>
           {extraActions}
         </div>

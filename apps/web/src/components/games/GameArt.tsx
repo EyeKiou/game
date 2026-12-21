@@ -22,6 +22,9 @@ export function GameArt({
     <img
       src={`/games/${gameId}.svg`}
       alt=""
+      width={320}
+      height={180}
+      decoding="async"
       className={cx("shrink-0 object-cover", sizes[size])}
     />
   );

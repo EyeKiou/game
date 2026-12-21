@@ -49,8 +49,9 @@ export function CodeInput(props: InputHTMLAttributes<HTMLInputElement>) {
     <Input
       required
       maxLength={6}
-      placeholder="ABC123"
+      placeholder="ABC123…"
       autoComplete="off"
+      autoCorrect="off"
       autoCapitalize="characters"
       spellCheck={false}
       className="min-h-14 font-display text-2xl font-bold tracking-[0.2em] uppercase"

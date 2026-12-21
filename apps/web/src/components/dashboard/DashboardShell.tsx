@@ -14,9 +14,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AccountForm } from "@/components/host/AccountForm";
-import { Brand, buttonClass, Card } from "@/components/ui";
+import { Brand, buttonClass, Card, SkipLink } from "@/components/ui";
 import { logout } from "@/lib/account";
 import { cx } from "@/lib/cx";
 import { copy } from "@/lib/i18n";
@@ -36,13 +36,18 @@ const nav = [
 export function DashboardShell({ children }: { children: ReactNode }) {
   const { loggedIn, onLogin } = useDashboard();
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => setMenuOpen(false), [pathname]);
+  // The menu remembers the page it was opened on, so navigating closes it without an effect.
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const menuOpen = menuPath === pathname;
 
   if (loggedIn === false)
     return (
-      <div className="grid min-h-dvh place-items-center bg-stage p-4">
+      <main
+        id="main"
+        className="grid min-h-dvh place-items-center bg-stage p-4"
+      >
         <div className="grid w-full max-w-md gap-6">
+          <h1 className="sr-only">GAMEON dashboard</h1>
           <Brand className="justify-self-center text-2xl" />
           <Card
             title="Log in to your dashboard"
@@ -51,11 +56,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             <AccountForm t={copy.en} initialMode="login" onDone={onLogin} />
           </Card>
         </div>
-      </div>
+      </main>
     );
 
   return (
     <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <SkipLink />
       <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-r border-line/70 bg-navy p-4 lg:flex">
         <Link
           href="/"
@@ -77,10 +83,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             aria-expanded={menuOpen}
             aria-controls="dashboard-menu"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => setMenuPath(menuOpen ? null : pathname)}
             className={buttonClass({ variant: "quiet" })}
           >
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            {menuOpen ? (
+              <X size={20} aria-hidden />
+            ) : (
+              <Menu size={20} aria-hidden />
+            )}
           </button>
         </div>
         {menuOpen && (
@@ -93,7 +103,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         )}
       </header>
 
-      <main className="min-w-0 bg-stage">
+      <main id="main" tabIndex={-1} className="min-w-0 bg-stage outline-none">
         <div className="mx-auto grid max-w-6xl gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-10 lg:pt-10">
           {children}
         </div>

@@ -14,7 +14,9 @@ export function TvLobby({
         <p className="text-tv-sm font-semibold tracking-[0.3em] text-cyan uppercase">
           Scan. Play. Laugh. Win.
         </p>
-        <h1 className="max-w-[16ch] text-tv-lg">{snapshot.title}</h1>
+        <h1 className="max-w-[16ch] text-tv-lg text-balance">
+          {snapshot.title}
+        </h1>
         <p className="text-tv-sm text-muted">
           Scan the QR code or enter this code
           <br />
@@ -29,6 +31,8 @@ export function TvLobby({
         <img
           className="w-[min(26vw,46vh)] min-w-60 rounded-3xl bg-white p-4 shadow-glow ring-8 ring-brand/30"
           src={qr}
+          width={280}
+          height={280}
           alt="Scan to join the room"
         />
       )}

@@ -14,7 +14,9 @@ export function EventPicker({
 }) {
   return (
     <Field label="Event" className="max-w-md">
-      <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select
+        name="event"
+        value={value} onChange={(e) => onChange(e.target.value)}>
         {events.map((e) => (
           <option key={e.roomCode} value={e.roomCode}>
             {e.title} ({statusLabels[e.status]})

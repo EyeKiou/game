@@ -56,6 +56,15 @@ export function useTvSound(
     if (enabled && celebrating && audio.current) playCelebration(audio.current);
   }, [celebrating, enabled]);
 
+  // Release the audio device when the TV page goes away.
+  useEffect(
+    () => () => {
+      void audio.current?.close();
+      audio.current = null;
+    },
+    [],
+  );
+
   async function turnOn() {
     audio.current ??= new AudioContext();
     await audio.current.resume();

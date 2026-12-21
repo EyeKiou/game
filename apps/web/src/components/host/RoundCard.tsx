@@ -125,7 +125,11 @@ function LetterForm({ onReveal }: { onReveal: (letter: string) => void }) {
       <Input
         className="w-16 text-center"
         aria-label="Letter to reveal"
-        placeholder="A"
+        name="letter"
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        placeholder="A…"
         maxLength={1}
         value={letter}
         onChange={(e) => setLetter(e.target.value)}

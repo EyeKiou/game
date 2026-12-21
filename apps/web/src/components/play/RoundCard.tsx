@@ -32,7 +32,7 @@ export function RoundCard({ game, participantId, lang, onAnswer }: Props) {
   return (
     <Card>
       <div className="flex items-center justify-between gap-3 text-sm font-semibold text-muted">
-        <span className="flex items-center gap-3">
+        <span className="flex min-w-0 items-center gap-3">
           <GameIcon gameId={view.gameId} size="sm" />
           {stateLabels[game.state][lang]}
         </span>

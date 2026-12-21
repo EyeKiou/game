@@ -69,9 +69,12 @@ export default function ParticipantsPage() {
               />
               <Input
                 type="search"
+                name="q"
+                autoComplete="off"
+                spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name or department"
+                placeholder="Search by name or department…"
                 className="pl-11"
               />
             </label>

@@ -34,10 +34,18 @@ export const formatLabels = {
   everyone: "Whole room",
 };
 
-const formatTime = (seconds: number) =>
-  seconds >= 60 && seconds % 60 === 0
-    ? `${seconds / 60} min`
-    : `${seconds} sec`;
+const minutes = new Intl.NumberFormat("en", {
+  style: "unit",
+  unit: "minute",
+});
+const seconds = new Intl.NumberFormat("en", {
+  style: "unit",
+  unit: "second",
+});
+const formatTime = (sec: number) =>
+  sec >= 60 && sec % 60 === 0
+    ? minutes.format(sec / 60)
+    : seconds.format(sec);
 
 export function GameCard({
   game,
@@ -63,7 +71,7 @@ export function GameCard({
       <div className={cx("grid gap-2 p-4", !compact && "sm:p-5")}>
         <div className="flex items-center gap-3">
           <GameIcon gameId={game.id} />
-          <h3 className="text-lg leading-tight">{game.title.en}</h3>
+          <h3 className="min-w-0 text-lg leading-tight">{game.title.en}</h3>
         </div>
         {!compact && (
           <p className="text-sm text-muted">{game.description.en}</p>

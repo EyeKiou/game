@@ -3,6 +3,7 @@ import { Avatar } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import type { GamePublicState, PublicParticipant } from "@gameon/types";
 import { Confetti } from "./Confetti";
+import { formatScore } from "./Leaderboard";
 
 /** The winner's profile pops in under confetti, then the runners-up follow. */
 export function Podium({
@@ -41,7 +42,9 @@ export function Podium({
       </h1>
       {winner && (
         <div className="text-tv-md text-muted">
-          <p>Winner · Νικητής · {winner.score}</p>
+          <p className="tabular-nums">
+            Winner · Νικητής · {formatScore(winner.score)}
+          </p>
           {winner.profile?.department && (
             <p className="text-tv-sm">{winner.profile.department}</p>
           )}
@@ -51,10 +54,10 @@ export function Podium({
         {others.map((row, i) => (
           <span
             key={row.id}
-            className="flex items-center gap-4 rounded-2xl bg-panel p-3 pr-6"
+            className="flex items-center gap-4 rounded-2xl bg-panel p-3 pr-6 tabular-nums"
           >
             {row.profile && <Avatar person={row.profile} size="md" />}
-            {i + 2}. {row.firstName} · {row.score}
+            {i + 2}. {row.firstName} · {formatScore(row.score)}
           </span>
         ))}
       </div>

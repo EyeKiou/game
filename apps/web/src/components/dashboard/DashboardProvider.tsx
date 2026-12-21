@@ -5,11 +5,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
-import { request } from "@/lib/api";
+import { errorMessage, request } from "@/lib/api";
 import { type DashboardData, loadDashboard } from "@/lib/dashboard";
-import { errorMessage } from "@/lib/api";
 import { accountSession } from "@/lib/session";
 import type { GameModuleMetadata } from "@gameon/types";
 
@@ -68,18 +68,22 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     };
   }, [loggedIn, refresh]);
 
-  const value: Dashboard = {
-    data,
-    catalog,
-    error,
-    loggedIn,
-    refresh,
-    onLogin: () => void refresh(),
-    onLogout: () => {
-      setData(null);
-      setLoggedIn(false);
-    },
-  };
+  // Stable value, so consumers re-render only when the dashboard state itself changes.
+  const value = useMemo<Dashboard>(
+    () => ({
+      data,
+      catalog,
+      error,
+      loggedIn,
+      refresh,
+      onLogin: () => void refresh(),
+      onLogout: () => {
+        setData(null);
+        setLoggedIn(false);
+      },
+    }),
+    [data, catalog, error, loggedIn, refresh],
+  );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

@@ -84,7 +84,9 @@ export function HostCard({ t, lang }: { t: (typeof copy)[Lang]; lang: Lang }) {
   if (loggedIn === null)
     return (
       <Card title={t.hostAccount}>
-        <p className="text-muted">{t.pleaseWait}</p>
+        <p className="text-muted" role="status">
+          {t.pleaseWait}
+        </p>
       </Card>
     );
   if (!loggedIn)
@@ -105,7 +107,8 @@ export function HostCard({ t, lang }: { t: (typeof copy)[Lang]; lang: Lang }) {
               required
               maxLength={100}
               className="min-h-14"
-              placeholder="EYEKIOU Christmas Party"
+              autoComplete="off"
+              placeholder="EYEKIOU Christmas Party…"
             />
           </Field>
           <Button type="submit" size="lg" disabled={busy}>

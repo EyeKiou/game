@@ -21,15 +21,24 @@ export function MysteryCurtainGrid({
         <Tag
           key={box.id}
           data-box={box.id}
+          type={onSelect ? "button" : undefined}
+          aria-pressed={onSelect ? !!box.selected : undefined}
           disabled={onSelect ? disabled || box.claimed : undefined}
           onClick={onSelect && (() => onSelect(box.id))}
           className={cx(
-            "grid min-h-28 place-items-center rounded-xl bg-raised text-3xl font-bold",
+            "grid min-h-28 touch-manipulation place-items-center rounded-xl bg-raised text-3xl font-bold",
             box.claimed && "opacity-40",
             box.selected && "ring-2 ring-cyan",
           )}
         >
-          {box.claimed ? <Check aria-label="Opened" /> : box.label}
+          {box.claimed ? (
+            <>
+              <Check aria-hidden />
+              <span className="sr-only">Opened</span>
+            </>
+          ) : (
+            box.label
+          )}
         </Tag>
       ))}
     </div>

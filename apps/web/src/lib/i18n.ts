@@ -70,6 +70,10 @@ export const copy = {
     pollPlaceholder: "Your prediction",
     vote: "Vote",
     voted: "Vote sent",
+    pickWinner: "Tap the player you think will win.",
+    you: "You",
+    votedFor: "You voted for",
+    noCandidates: "Loading players…",
     navigation: "Main menu",
     navGame: "Game",
     navProfile: "Profile",
@@ -98,7 +102,8 @@ export const copy = {
     pleaseWait: "One moment…",
     noRooms: "Rooms you create are kept here.",
     deleteRoom: "Delete",
-    confirmDelete: "Delete this room with its players, scores and photos? This cannot be undone.",
+    confirmDelete:
+      "Delete this room with its players, scores and photos? This cannot be undone.",
     tryAgain: "Try again",
   },
   el: {
@@ -172,6 +177,10 @@ export const copy = {
     pollPlaceholder: "Η πρόβλεψή σας",
     vote: "Ψήφος",
     voted: "Η ψήφος στάλθηκε",
+    pickWinner: "Πατήστε τον παίκτη που πιστεύετε ότι θα κερδίσει.",
+    you: "Εσείς",
+    votedFor: "Ψηφίσατε",
+    noCandidates: "Φόρτωση παικτών…",
     navigation: "Κύριο μενού",
     navGame: "Παιχνίδι",
     navProfile: "Προφίλ",
@@ -200,7 +209,8 @@ export const copy = {
     pleaseWait: "Μια στιγμή…",
     noRooms: "Οι αίθουσες που δημιουργείτε φυλάσσονται εδώ.",
     deleteRoom: "Διαγραφή",
-    confirmDelete: "Να διαγραφεί η αίθουσα μαζί με τους παίκτες, τη βαθμολογία και τις φωτογραφίες; Δεν αναιρείται.",
+    confirmDelete:
+      "Να διαγραφεί η αίθουσα μαζί με τους παίκτες, τη βαθμολογία και τις φωτογραφίες; Δεν αναιρείται.",
     tryAgain: "Δοκιμάστε ξανά",
   },
 } as const;

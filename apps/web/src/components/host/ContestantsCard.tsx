@@ -105,6 +105,7 @@ export function ContestantsCard({
           <Field label="Players" className="w-24">
             <Input
               type="number"
+              inputMode="numeric"
               min={current.minPlayers}
               max={Math.min(20, current.maxPlayers)}
               value={count}
@@ -116,6 +117,7 @@ export function ContestantsCard({
           <Field label="Teams" className="w-24">
             <Input
               type="number"
+              inputMode="numeric"
               min={2}
               max={10}
               value={teams}

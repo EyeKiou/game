@@ -99,6 +99,7 @@ export default function JoinPage() {
         <form className="grid gap-5" onSubmit={submit}>
           <Field label={t.code}>
             <CodeInput
+              name="code"
               value={code}
               onChange={(e) =>
                 setCode(
@@ -112,6 +113,7 @@ export default function JoinPage() {
           </Field>
           <Field label={t.firstName}>
             <Input
+              name="firstName"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
               required
@@ -132,6 +134,7 @@ export default function JoinPage() {
           </Field>
           <Field label={t.department} hint={t.optional}>
             <Input
+              name="department"
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
               maxLength={60}
@@ -147,7 +150,13 @@ export default function JoinPage() {
             onError={setError}
           />
           <ErrorText>{error}</ErrorText>
-          <Button type="submit" variant="primary" size="lg" disabled={busy}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            disabled={busy}
+            aria-busy={busy}
+          >
             {busy ? t.joining : t.submit}
           </Button>
         </form>

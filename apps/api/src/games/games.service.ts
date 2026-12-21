@@ -693,6 +693,9 @@ export class GamesService {
       r.state = "GAME_INTRO";
       this.beginModule(code, r);
     } else if (r.state === "LEADERBOARD") {
+      // A finished poll belongs to this break; the next game or the podium starts clean.
+      r.audienceVotingEnabled = false;
+      r.audienceRevealed = false;
       const currentIndex = r.currentGame
         ? r.queue.findIndex((game) => game.queueId === r.currentGame?.queueId)
         : 0;

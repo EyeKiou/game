@@ -28,6 +28,7 @@ export function PlayersTab({
 }) {
   const act = (p: Participant, action: string, value?: string) =>
     void sendEvent(`participants/${p.id}/${action}`, { value });
+  const { confirm, dialog } = useConfirm();
   const pending = people.filter((p) => p.status === "PENDING");
   const employees = people
     .filter((p) => p.status === "APPROVED" && p.category === "EMPLOYEE")
@@ -40,6 +41,7 @@ export function PlayersTab({
     return <EmptyState>Players appear here as they join.</EmptyState>;
   return (
     <div className="grid gap-5">
+      {dialog}
       {pending.length > 0 && (
         <Card
           title="Waiting to join"
@@ -63,7 +65,17 @@ export function PlayersTab({
                 meta={p.department}
                 actions={
                   <>
-                    <Button variant="quiet" onClick={() => act(p, "reject")}>
+                    <Button
+                      variant="quiet"
+                      onClick={async () =>
+                        (await confirm({
+                          title: `Reject ${p.firstName}?`,
+                          body: "They will not join the room.",
+                          confirmLabel: "Reject",
+                          danger: true,
+                        })) && act(p, "reject")
+                      }
+                    >
                       Reject
                     </Button>
                     <Button onClick={() => act(p, "approve")}>Approve</Button>
@@ -180,7 +192,18 @@ function ProfileActions({
         Make {other.toLowerCase()}
       </Button>
       {p.photoUrl && (
-        <Button onClick={() => act(p, "delete-photo")}>Delete photo</Button>
+        <Button
+          onClick={async () =>
+            (await confirm({
+              title: `Delete ${p.firstName}'s photo?`,
+              body: "Their selfie is deleted. This cannot be undone.",
+              confirmLabel: "Delete photo",
+              danger: true,
+            })) && act(p, "delete-photo")
+          }
+        >
+          Delete photo
+        </Button>
       )}
       <Button
         variant="danger"

@@ -61,7 +61,7 @@ export function useHostRoom(code: string) {
           void loadGame().then(setGame, () => undefined);
         });
         socket.on("connect_error", () =>
-          setError("Live connection lost. Trying to reconnect."),
+          setError("Live connection lost. Trying to reconnect…"),
         );
       } catch (e) {
         if (active) setError(errorMessage(e, "Room unavailable"));

@@ -109,6 +109,8 @@ export default function PlayPage({
           {game && showPoll && (
             <PollCard
               key={String(game.audienceVotingEnabled)}
+              code={code}
+              selfId={participant?.id}
               game={game}
               t={t}
               onVote={(choice) => send("audience-vote", { choice })}

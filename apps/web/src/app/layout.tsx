@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 const inter = Inter({
@@ -12,6 +12,11 @@ const spaceGrotesk = Space_Grotesk({
 export const metadata: Metadata = {
   title: "GAMEON — Your Party. Your Game Show.",
   description: "Interactive party game show",
+};
+// Browser chrome matches the Deep Midnight canvas.
+export const viewport: Viewport = {
+  themeColor: "#10111b",
+  colorScheme: "dark",
 };
 export default function RootLayout({
   children,

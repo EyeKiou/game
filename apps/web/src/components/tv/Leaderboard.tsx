@@ -1,6 +1,9 @@
 import { cx } from "@/lib/cx";
 import type { GamePublicState } from "@gameon/types";
 
+/** Thousands separators, so 1,200 reads at a glance from the back of the room. */
+export const formatScore = (score: number) => score.toLocaleString("en-GB");
+
 export function Leaderboard({
   rows,
   limit,
@@ -29,14 +32,14 @@ export function Leaderboard({
             >
               {i + 1}
             </span>
-            <span className="flex-1 truncate">{row.firstName}</span>
+            <span className="min-w-0 flex-1 truncate">{row.firstName}</span>
             <span
               className={cx(
                 "font-display font-bold tabular-nums",
                 i === 0 && "text-yellow",
               )}
             >
-              {row.score}
+              {formatScore(row.score)}
             </span>
           </li>
         ))}

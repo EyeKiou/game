@@ -27,12 +27,14 @@ export function AnswerForm({
       }}
     >
       <Input
+        name="answer"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label={placeholder}
-        placeholder={placeholder}
+        placeholder={`${placeholder}…`}
         maxLength={maxLength}
         autoComplete="off"
+        enterKeyHint="send"
       />
       {buzzer ? (
         <BuzzerPad type="submit" disabled={!text} />

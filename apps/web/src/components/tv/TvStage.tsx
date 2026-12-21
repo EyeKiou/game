@@ -21,9 +21,10 @@ export function TvStage({ view }: { view: PublicModuleView }) {
         {view.prompt && (
           <div>
             <h1
-              className={
-                view.image && view.options ? "text-tv-md" : "text-tv-lg"
-              }
+              className={cx(
+                "text-balance",
+                view.image && view.options ? "text-tv-md" : "text-tv-lg",
+              )}
             >
               {view.prompt}
             </h1>

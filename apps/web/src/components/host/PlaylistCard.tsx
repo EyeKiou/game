@@ -68,7 +68,7 @@ export function PlaylistCard({
                             void send(`queue/${queueId}`, undefined, "DELETE");
                         }}
                       >
-                        <X size={18} />
+                        <X size={18} aria-hidden />
                       </Button>
                     </div>
                   ) : (
@@ -80,7 +80,7 @@ export function PlaylistCard({
                         disabled={i === first}
                         onClick={() => move(i, i - 1)}
                       >
-                        <ArrowUp size={18} />
+                        <ArrowUp size={18} aria-hidden />
                       </Button>
                       <Button
                         variant="quiet"
@@ -89,7 +89,7 @@ export function PlaylistCard({
                         disabled={i === ids.length - 1}
                         onClick={() => move(i, i + 1)}
                       >
-                        <ArrowDown size={18} />
+                        <ArrowDown size={18} aria-hidden />
                       </Button>
                       <Button
                         variant="quiet"
@@ -99,7 +99,7 @@ export function PlaylistCard({
                           void send(`queue/${queueId}`, undefined, "DELETE")
                         }
                       >
-                        <X size={18} />
+                        <X size={18} aria-hidden />
                       </Button>
                     </div>
                   )
@@ -126,7 +126,7 @@ export function PlaylistCard({
                       aria-label={`Add ${item.title.en}`}
                       onClick={() => void send("queue", { gameId: item.id })}
                     >
-                      <Plus size={18} />
+                      <Plus size={18} aria-hidden />
                     </Button>
                   }
                 />

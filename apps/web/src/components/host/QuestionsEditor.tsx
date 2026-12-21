@@ -20,11 +20,13 @@ export function QuestionsEditor({
   const [json, setJson] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!gameId) return;
     let active = true;
     setStatus("");
+    setError("");
     request<unknown[]>(
       `/games/${code}/content?gameId=${encodeURIComponent(gameId)}`,
       {
@@ -50,7 +52,9 @@ export function QuestionsEditor({
       setError("This is not valid JSON. Check for a missing comma or quote.");
       return;
     }
+    setSaving(true);
     if (await send("content", { gameId, items })) setStatus("Saved");
+    setSaving(false);
   }
 
   return (
@@ -60,6 +64,7 @@ export function QuestionsEditor({
           <GameArt gameId={gameId} />
           <Select
             className="flex-1"
+            name="gameId"
             value={gameId}
             onChange={(e) => setGameId(e.target.value)}
           >
@@ -74,6 +79,7 @@ export function QuestionsEditor({
       <Field label="Questions" hint="JSON, edit both en and el">
         <Textarea
           className="min-h-72 font-mono text-sm"
+          name="questions"
           spellCheck={false}
           value={json}
           onChange={(e) => setJson(e.target.value)}
@@ -81,7 +87,13 @@ export function QuestionsEditor({
       </Field>
       <ErrorText>{error}</ErrorText>
       <div className="flex items-center gap-3">
-        <Button onClick={() => void save()}>Save questions</Button>
+        <Button
+          disabled={saving}
+          aria-busy={saving}
+          onClick={() => void save()}
+        >
+          {saving ? "Saving…" : "Save questions"}
+        </Button>
         <span role="status" className="text-success">
           {status}
         </span>

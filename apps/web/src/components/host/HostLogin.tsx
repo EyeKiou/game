@@ -45,7 +45,14 @@ export function HostLogin({
           }}
         >
           <Field label="Host token">
-            <Input name="token" required autoComplete="off" />
+            <Input
+              name="token"
+              required
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
           </Field>
           <Button type="submit">Open dashboard</Button>
         </form>

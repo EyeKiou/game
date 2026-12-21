@@ -10,8 +10,13 @@ import {
 import { Card, EmptyState, ErrorText } from "@/components/ui";
 import { detailLimit, participantCount } from "@/lib/dashboard";
 
+const percentFormat = new Intl.NumberFormat("en-GB", { style: "percent" });
+const monthFormat = new Intl.DateTimeFormat("en-GB", {
+  month: "short",
+  year: "numeric",
+});
 const percent = (part: number, whole: number) =>
-  whole ? `${Math.round((part / whole) * 100)}%` : "0%";
+  percentFormat.format(whole ? part / whole : 0);
 
 export default function AnalyticsPage() {
   const { data, error } = useDashboard();
@@ -34,10 +39,7 @@ export default function AnalyticsPage() {
 
   const byMonth = new Map<string, number>();
   for (const e of data.events) {
-    const month = new Date(e.createdAt).toLocaleDateString("en-GB", {
-      month: "short",
-      year: "numeric",
-    });
+    const month = monthFormat.format(new Date(e.createdAt));
     byMonth.set(month, (byMonth.get(month) ?? 0) + 1);
   }
   const topPlayers = measured
@@ -101,6 +103,7 @@ export default function AnalyticsPage() {
             <BarList
               unit="people"
               rows={measured.map((e) => ({
+                id: e.roomCode,
                 label: e.title,
                 value: participantCount(e),
               }))}

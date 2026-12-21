@@ -14,7 +14,7 @@ export function WordPuzzleBoard({
   return (
     <div
       className={cx(
-        "grid gap-3 rounded-xl bg-raised px-3 py-5 text-center font-display font-bold",
+        "grid max-w-full gap-3 overflow-x-auto rounded-xl bg-raised px-3 py-5 text-center font-display font-bold",
         className,
       )}
     >

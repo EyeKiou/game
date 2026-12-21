@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -69,6 +70,7 @@ function Dialog({
   onClose,
 }: Omit<Open, "resolve"> & { onClose: (value: string | null) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [value, setValue] = useState(initial);
   // showModal gives focus trapping, Escape to cancel and the top layer for free.
   useEffect(() => ref.current?.showModal(), []);
@@ -81,13 +83,13 @@ function Dialog({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onClose(null);
       }}
       onClick={(e) => e.target === ref.current && onClose(null)}
-      className="m-auto w-[calc(100%-2rem)] max-w-md animate-pop rounded-3xl bg-panel p-0 text-white shadow-2xl ring-1 ring-line backdrop:bg-canvas/70 backdrop:backdrop-blur-sm"
+      className="m-auto w-[calc(100%-2rem)] max-w-md animate-pop rounded-3xl motion-reduce:animate-none bg-panel p-0 text-white shadow-2xl ring-1 ring-line backdrop:bg-canvas/70 backdrop:backdrop-blur-sm"
     >
       <form className="grid gap-5 p-6 sm:p-7" onSubmit={submit}>
         <div className="flex items-start gap-4">
@@ -97,7 +99,7 @@ function Dialog({
             </span>
           )}
           <div className="grid gap-1.5 pt-1">
-            <h2 id="dialog-title" className="font-display text-xl leading-tight">
+            <h2 id={titleId} className="font-display text-xl leading-tight">
               {title}
             </h2>
             {body && <p className="text-muted">{body}</p>}
@@ -106,6 +108,8 @@ function Dialog({
         {text && (
           <Input
             aria-label={label}
+            name="answer"
+            autoComplete="off"
             value={value}
             maxLength={maxLength}
             onChange={(e) => setValue(e.target.value)}

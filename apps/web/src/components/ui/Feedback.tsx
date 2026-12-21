@@ -91,16 +91,22 @@ export function Toast({
   message: string;
   onClose: () => void;
 }) {
-  return message ? (
+  // The live region stays mounted (and out of flow), so screen readers announce each new message.
+  return (
     <div
-      role="alert"
-      className="fixed inset-x-4 bottom-20 z-30 mx-auto flex w-fit max-w-lg animate-rise items-center gap-3 rounded-xl bg-navy py-2 pr-2 pl-4 shadow-bar ring-1 ring-danger/40 sm:bottom-6 motion-reduce:animate-none"
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-4 bottom-20 z-30 flex justify-center sm:bottom-6"
     >
-      <CircleAlert size={18} className="shrink-0 text-danger" aria-hidden />
-      <span className="text-sm">{message}</span>
-      <Button variant="quiet" aria-label="Dismiss message" onClick={onClose}>
-        <X size={18} />
-      </Button>
+      {message && (
+        <div className="pointer-events-auto flex w-fit max-w-lg animate-rise items-center gap-3 rounded-xl bg-navy py-2 pr-2 pl-4 shadow-bar ring-1 ring-danger/40 motion-reduce:animate-none">
+          <CircleAlert size={18} className="shrink-0 text-danger" aria-hidden />
+          <span className="min-w-0 text-sm">{message}</span>
+          <Button variant="quiet" aria-label="Dismiss message" onClick={onClose}>
+            <X size={18} aria-hidden />
+          </Button>
+        </div>
+      )}
     </div>
-  ) : null;
+  );
 }

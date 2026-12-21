@@ -171,7 +171,7 @@ export default function DashboardHome() {
                     >
                       {i + 1}
                     </span>
-                    <span className="flex-1 truncate">{row.firstName}</span>
+                    <span className="min-w-0 flex-1 truncate">{row.firstName}</span>
                     <span className="font-display tabular-nums">
                       {row.score}
                     </span>
@@ -215,7 +215,11 @@ export default function DashboardHome() {
                 rows={events
                   .filter((e) => e.snapshot)
                   .slice(0, 5)
-                  .map((e) => ({ label: e.title, value: participantCount(e) }))}
+                  .map((e) => ({
+                    id: e.roomCode,
+                    label: e.title,
+                    value: participantCount(e),
+                  }))}
               />
             </Card>
           )}

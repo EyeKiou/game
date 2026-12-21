@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { Check, LoaderCircle } from "lucide-react";
 import { GameArt } from "@/components/games/GameArt";
 import { Button, useConfirm } from "@/components/ui";
 import type { Send } from "@/hooks/useHostRoom";
@@ -76,7 +76,16 @@ export function ControlBar({
           {game.currentGame && (
             <>
               {dialog}
-              <Button variant="quiet" onClick={() => control("skip")}>
+              <Button
+                variant="quiet"
+                onClick={async () =>
+                  (await confirm({
+                    title: "Skip this game?",
+                    body: "The current game ends now and the show moves on. Scores are kept.",
+                    confirmLabel: "Skip game",
+                  })) && control("skip")
+                }
+              >
                 Skip game
               </Button>
               <Button
@@ -98,8 +107,16 @@ export function ControlBar({
             variant="primary"
             size="lg"
             disabled={disabled || busy}
+            aria-busy={busy}
             onClick={() => void advance()}
           >
+            {busy && (
+              <LoaderCircle
+                size={18}
+                className="animate-spin motion-reduce:animate-none"
+                aria-hidden
+              />
+            )}
             {label}
           </Button>
         </div>

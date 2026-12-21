@@ -105,7 +105,10 @@ export function StatusBadge({ status }: { status: EventStatus }) {
   return (
     <Badge tone={statusTones[status]}>
       {status === "live" && (
-        <span className="size-1.5 animate-pulse rounded-full bg-pink motion-reduce:animate-none" />
+        <span
+          aria-hidden
+          className="size-1.5 animate-pulse rounded-full bg-pink motion-reduce:animate-none"
+        />
       )}
       {statusLabels[status]}
     </Badge>
@@ -127,7 +130,8 @@ export function Skeleton({ className }: { className?: string }) {
 /** Loading placeholder for a page, announced once to screen readers. */
 export function LoadingGrid({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="grid gap-4" role="status" aria-label="Loading">
+    <div className="grid gap-4" role="status">
+      <span className="sr-only">Loading…</span>
       {Array.from({ length: rows }, (_, i) => (
         <Skeleton key={i} className="h-28" />
       ))}
@@ -135,23 +139,26 @@ export function LoadingGrid({ rows = 3 }: { rows?: number }) {
   );
 }
 
+const numberFormat = new Intl.NumberFormat("en-GB");
+
 /** Horizontal bars, for comparing a few values at a glance. */
 export function BarList({
   rows,
   unit,
 }: {
-  rows: Array<{ label: string; value: number; href?: string }>;
+  /** id keeps rows apart when two labels match, such as events with the same name. */
+  rows: Array<{ id?: string; label: string; value: number; href?: string }>;
   unit: string;
 }) {
   const max = Math.max(1, ...rows.map((row) => row.value));
   return (
     <ul className="grid gap-3">
       {rows.map((row) => (
-        <li key={row.label} className="grid gap-1.5">
+        <li key={row.id ?? row.label} className="grid gap-1.5">
           <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="truncate font-semibold">{row.label}</span>
+            <span className="min-w-0 truncate font-semibold">{row.label}</span>
             <span className="shrink-0 text-muted tabular-nums">
-              {row.value} {unit}
+              {numberFormat.format(row.value)} {unit}
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-canvas">

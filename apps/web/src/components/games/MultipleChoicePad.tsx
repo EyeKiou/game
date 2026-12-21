@@ -34,7 +34,7 @@ export function MultipleChoicePad({
           disabled={disabled}
           onClick={() => onChoose(option)}
           className={cx(
-            "flex min-h-16 items-center gap-4 rounded-xl bg-raised px-4 py-3 text-left text-lg font-semibold ring-1 ring-line transition",
+            "flex min-h-16 items-center gap-4 rounded-xl bg-raised px-4 py-3 text-left text-lg font-semibold ring-1 ring-line transition touch-manipulation",
             "hover:ring-brand/60 active:scale-[0.98] motion-reduce:active:scale-100",
             chosen === option
               ? "bg-cyan/10 ring-2 ring-cyan"
