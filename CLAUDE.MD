@@ -673,3 +673,31 @@ Then propose a concise implementation plan based on the actual codebase.
 Implement the improvements incrementally without rebuilding the application.
 
 **Your mission is to make the existing GAMEON product look and feel like a premium international game-show platform — without breaking anything that already works.**
+
+---
+
+## 18. Project Skills (.claude/skills)
+
+Stack: Next.js 15 App Router + React 19 + Tailwind v4 (apps/web), NestJS 11 + Prisma + Socket.IO (apps/api), pnpm + Turbo monorepo.
+
+Use these skills for this codebase:
+
+| Task | Skill |
+|---|---|
+| Any UI review, accessibility or UX audit | web-design-guidelines |
+| React components, Next.js pages, performance | vercel-react-best-practices |
+| HTML/CSS/client JS patterns (dialogs, forms, motion, CWV) | modern-web-guidance |
+| App Router routing, layouts, Server/Client Components | nextjs |
+| Landing page and public metadata | seo |
+| Input handling, auth flows, sockets, dependencies | security-and-hardening |
+| Bug fixes and logic changes (e.g. showFlow, gameRules) | test-driven-development |
+| NestJS endpoints and tests (within section 2 limits) | nestjs-feature, nestjs-testing |
+| Cross-module type contracts (packages/types) | api-and-interface-design |
+
+Not applicable to this stack; ignore unless it changes:
+- shadcn: no components.json; use the in-house components in apps/web/src/components/ui.
+- next-cache-components: Next.js 16 only; this project is on 15.
+- nestjs-data: covers Drizzle/TypeORM; this project uses Prisma, and schema changes are prohibited.
+- vercel-react-native-skills: there is no native app; the player interface is mobile web.
+
+Skills never override sections 2 and 16 of this file.
