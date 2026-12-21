@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Host {
+  id           String        @id
+  email        String        @unique
+  passwordHash String        @map("password_hash")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  sessions     HostSession[]
+  rooms        Room[]
+
+  @@map("hosts")
+}
+
+model HostSession {
+  tokenHash String   @id @map("token_hash")
+  hostId    String   @map("host_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  host      Host     @relation(fields: [hostId], references: [id], onDelete: Cascade)
+
+  @@index([hostId])
+  @@map("host_sessions")
+}
+
+/// `event` and `game` hold the live room as JSON text. Text, because jsonb
+/// refuses some characters that players can type.
+model Room {
+  code      String   @id
+  hostId    String   @map("host_id")
+  title     String
+  event     String
+  game      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  host      Host     @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  photos    Photo[]
+
+  @@index([hostId])
+  @@map("rooms")
+}
+
+model Photo {
+  roomCode      String @map("room_code")
+  participantId String @map("participant_id")
+  data          String
+  room          Room   @relation(fields: [roomCode], references: [code], onDelete: Cascade)
+
+  @@id([roomCode, participantId])
+  @@map("photos")
+}

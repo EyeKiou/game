@@ -1,1 +1,13 @@
-{"extends":"../config/tsconfig.base.json","compilerOptions":{"noEmit":true,"module":"ESNext","baseUrl":".","paths":{"@gameon/game-sdk":["../game-sdk/src/index.ts"]}},"include":["src"]}
+{
+  "extends": "../config/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "ESNext",
+    "baseUrl": ".",
+    "paths": {
+      "@gameon/game-sdk": ["../game-sdk/src/index.ts"],
+      "@gameon/types": ["../types/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

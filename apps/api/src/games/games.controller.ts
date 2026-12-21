@@ -1,0 +1,113 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from "@nestjs/common";
+import { GamesService } from "./games.service";
+import { EventsService } from "../events/events.service";
+import { OpenRoomGuard } from "../events/open-room.guard";
+
+@UseGuards(OpenRoomGuard)
+@Controller("games")
+export class GamesController {
+  constructor(
+    private readonly games: GamesService,
+    private readonly events: EventsService,
+  ) {}
+  @Get("catalog") catalog() {
+    return this.games.catalog();
+  }
+  @Get(":code/public") publicState(@Param("code") code: string) {
+    return this.games.publicStateFor(code);
+  }
+  @Get(":code/player") playerState(
+    @Param("code") code: string,
+    @Headers("x-session-token") token: string,
+  ) {
+    const participant = this.events.participantForToken(code, token);
+    return this.games.playerState(code, participant.id);
+  }
+  @Get(":code/host") hostState(
+    @Param("code") code: string,
+    @Headers("x-host-token") token: string,
+  ) {
+    return this.games.hostState(code, token);
+  }
+  @Get(":code/content") content(@Param("code") code: string, @Headers("x-host-token") token: string, @Query("gameId") gameId: string) {
+    return this.games.content(code, token, gameId);
+  }
+  @Post(":code/content") setContent(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: { gameId: string; items: import("../../../../packages/game-modules/src/content").SampleItem[] }) {
+    return this.games.setContent(code, token, body?.gameId, body?.items);
+  }
+  @Post(":code/host-action") hostAction(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: { action: string; payload?: unknown }) {
+    return this.games.hostAction(code, token, body?.action, body?.payload);
+  }
+  @Post(":code/queue") enqueue(
+    @Param("code") code: string,
+    @Headers("x-host-token") token: string,
+    @Body() body: { gameId: string },
+  ) {
+    return this.games.enqueue(code, token, body?.gameId);
+  }
+  @Put(":code/queue") reorder(
+    @Param("code") code: string,
+    @Headers("x-host-token") token: string,
+    @Body() body: { queueIds: string[] },
+  ) {
+    return this.games.reorder(code, token, body?.queueIds ?? []);
+  }
+  @Delete(":code/queue/:queueId") dequeue(
+    @Param("code") code: string,
+    @Param("queueId") queueId: string,
+    @Headers("x-host-token") token: string,
+  ) {
+    return this.games.dequeue(code, token, queueId);
+  }
+  @Post(":code/control") control(
+    @Param("code") code: string,
+    @Headers("x-host-token") token: string,
+    @Body() body: { action: string },
+  ) {
+    return this.games.control(code, token, body?.action);
+  }
+  @Post(":code/selection") selection(
+    @Param("code") code: string,
+    @Headers("x-host-token") token: string,
+    @Body() body: Parameters<GamesService["select"]>[2],
+  ) {
+    return this.games.select(code, token, body ?? {});
+  }
+  @Post(":code/score") score(
+    @Param("code") code: string,
+    @Headers("x-host-token") token: string,
+    @Body() body: Parameters<GamesService["score"]>[2],
+  ) {
+    return this.games.score(code, token, body ?? { delta: 0 });
+  }
+  @Post(":code/prizes") prize(
+    @Param("code") code: string,
+    @Headers("x-host-token") token: string,
+    @Body() body: Parameters<GamesService["prize"]>[2],
+  ) {
+    return this.games.prize(code, token, body ?? { action: "add" });
+  }
+  @Post(":code/player-input") playerInput(
+    @Param("code") code: string,
+    @Headers("x-session-token") token: string,
+    @Body() body: { input: unknown },
+  ) {
+    const participant = this.events.participantForToken(code, token);
+    return this.games.playerInput(code, participant.id, body?.input);
+  }
+  @Post(":code/audience-vote") audienceVote(@Param("code") code: string, @Headers("x-session-token") token: string, @Body() body: { choice: string }) {
+    const participant = this.events.participantForToken(code, token);
+    return this.games.audienceVote(code, participant.id, body?.choice);
+  }
+}

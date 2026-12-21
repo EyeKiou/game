@@ -1,0 +1,244 @@
+"use client";
+import {
+  Bell,
+  Check,
+  Flag,
+  type LucideIcon,
+  PartyPopper,
+  Pause,
+  Play,
+  SkipForward,
+  Square,
+} from "lucide-react";
+import { use, useEffect, useState } from "react";
+import { GameBrief } from "@/components/games/GameBrief";
+import { GameIcon } from "@/components/games/GameIcon";
+import { Leaderboard } from "@/components/tv/Leaderboard";
+import { PeopleWall } from "@/components/tv/PeopleWall";
+import { Podium } from "@/components/tv/Podium";
+import { TvHeader } from "@/components/tv/TvHeader";
+import { TvLobby } from "@/components/tv/TvLobby";
+import { TvStage } from "@/components/tv/TvStage";
+import { ErrorText, Page, RoomCode } from "@/components/ui";
+import { VoteResults } from "@/components/VoteResults";
+import { useSecondsLeft } from "@/hooks/useSecondsLeft";
+import { useSpotlight, useTvRoom } from "@/hooks/useTvRoom";
+import { useTvSound } from "@/hooks/useTvSound";
+import { qrUrl } from "@/lib/api";
+import { cx } from "@/lib/cx";
+import { stateLabels } from "@/lib/games";
+import type { GamePublicState, PublicLobbySnapshot } from "@gameon/types";
+
+export default function TvPage({
+  params,
+}: {
+  params: Promise<{ roomCode: string }>;
+}) {
+  const code = use(params).roomCode.toUpperCase();
+  const { snapshot, game, error, offline } = useTvRoom(code);
+  // The server sends a bare "fanfare" with the winner; the celebration takes its place.
+  const cue = game?.cue === "fanfare" ? null : (game?.cue ?? null);
+  const seconds = useSecondsLeft(game);
+  const sound = useTvSound(
+    cue,
+    game?.state === "FINAL_PODIUM",
+    game?.timer.paused ? null : seconds,
+  );
+  const [origin, setOrigin] = useState("");
+  useEffect(() => setOrigin(window.location.origin), []);
+
+  if (!snapshot || !game)
+    return (
+      <Page width="wide">
+        {error ? (
+          <ErrorText>{error}</ErrorText>
+        ) : (
+          <p className="text-muted">Loading…</p>
+        )}
+      </Page>
+    );
+
+  const qr = snapshot.qrVisible ? qrUrl(`${origin}/join?code=${code}`) : null;
+  const inLobby = game.state === "LOBBY";
+  return (
+    <main className="flex min-h-dvh flex-col gap-[2vw] bg-stage p-[2.5vw]">
+      <TvHeader
+        subtitle={
+          inLobby
+            ? `${snapshot.counts.connected} joined · συνδέθηκαν`
+            : snapshot.title
+        }
+        offline={offline}
+        sound={sound}
+      >
+        {!inLobby && (
+          <>
+            <span className="text-tv-sm text-muted">
+              Join · Κωδικός <RoomCode code={code} />
+            </span>
+            {qr && (
+              <img
+                className="size-24 rounded-xl bg-white p-1.5 ring-4 ring-brand/40"
+                src={qr}
+                alt="Scan to join the room"
+              />
+            )}
+          </>
+        )}
+      </TvHeader>
+      <Scene snapshot={snapshot} game={game} qr={qr} />
+      {cue && <Cue key={cue} cue={cue} />}
+    </main>
+  );
+}
+
+/** A TV cannot scroll, so each moment of the show gets one scene. */
+function Scene({
+  snapshot,
+  game,
+  qr,
+}: {
+  snapshot: PublicLobbySnapshot;
+  game: GamePublicState;
+  qr: string | null;
+}) {
+  const isLit = useSpotlight(game.spotlight);
+  const connected = snapshot.participants.filter((p) => p.connected);
+  if (game.state === "LOBBY")
+    return (
+      <>
+        <TvLobby snapshot={snapshot} qr={qr} />
+        <PeopleWall people={connected} compact />
+      </>
+    );
+  if (game.state === "FINAL_PODIUM")
+    return <Podium rows={game.leaderboard} people={snapshot.participants} />;
+
+  const playing = game.state === "ROUND_ACTIVE";
+  const choosing =
+    game.state === "GAME_INTRO" || game.state === "CONTESTANT_SELECTION";
+  if (choosing) {
+    const { active, candidateIds, winnerIds } = game.spotlight;
+    // The rules stay up until the host picks, then the contestants take over.
+    if (!active && game.currentGame)
+      return (
+        <>
+          <GameTitle game={game} />
+          <GameBrief
+            gameId={game.currentGame.id}
+            langs={["en", "el"]}
+            size="tv"
+          />
+        </>
+      );
+    const winnersFirst = (a: { id: string }, b: { id: string }) =>
+      Number(winnerIds.includes(b.id)) - Number(winnerIds.includes(a.id));
+    const candidates = connected
+      .filter((p) => candidateIds.includes(p.id))
+      .sort(winnersFirst);
+    return (
+      <>
+        <GameTitle game={game} />
+        <div className="my-auto grid gap-[3vw]">
+          <p className="text-center text-tv-md">
+            {game.currentGame?.description.en}
+            <br />
+            <span className="text-muted">
+              {game.currentGame?.description.el}
+            </span>
+          </p>
+          <PeopleWall people={candidates} isLit={isLit} />
+        </div>
+      </>
+    );
+  }
+  if (game.audienceResults.length > 0 && !playing)
+    return (
+      <section className="my-auto grid gap-6 text-tv-md">
+        <h1 className="text-tv-lg">Audience vote · Ψήφος κοινού</h1>
+        <VoteResults results={game.audienceResults} />
+      </section>
+    );
+  if (game.leaderboardVisible && !playing)
+    return (
+      <div className="my-auto">
+        <Leaderboard rows={game.leaderboard} limit={8} />
+      </div>
+    );
+  return (
+    <>
+      <GameTitle game={game} />
+      <TvStage view={game.moduleState} />
+      {game.leaderboardVisible ? (
+        <Leaderboard rows={game.leaderboard} limit={3} />
+      ) : (
+        playing &&
+        game.selectedPlayers.length <= 8 && (
+          <PeopleWall people={game.selectedPlayers} compact />
+        )
+      )}
+    </>
+  );
+}
+
+function GameTitle({ game }: { game: GamePublicState }) {
+  const seconds = useSecondsLeft(game);
+  return (
+    <div className="flex items-center justify-between gap-6">
+      <div className="flex items-center gap-[1.2vw] text-tv-sm">
+        {game.currentGame && (
+          <GameIcon gameId={game.currentGame.id} size="tv" />
+        )}
+        <div>
+          <h2 className="text-tv-md">
+            {game.currentGame?.title.en} · {game.currentGame?.title.el}
+          </h2>
+          <p className="text-muted">
+            {stateLabels[game.state].en} · {stateLabels[game.state].el}
+          </p>
+        </div>
+      </div>
+      {seconds !== null && (
+        <div className="text-right">
+          <b
+            key={seconds <= 5 ? seconds : "calm"}
+            className={cx(
+              "inline-grid min-w-[1.6em] place-items-center rounded-[0.3em] px-[0.2em] font-display text-tv-xl leading-none tabular-nums ring-[0.04em]",
+              seconds <= 5 && !game.timer.paused
+                ? "animate-tick bg-pink/15 text-pink ring-pink/50 motion-reduce:animate-none"
+                : "bg-panel/80 ring-line",
+            )}
+          >
+            {seconds}
+          </b>
+          {game.timer.paused && (
+            <p className="text-tv-sm text-muted">Paused · Παύση</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The banner each host cue shows on the TV. Unknown cues show as the buzzer. */
+const cueLooks: Array<[prefix: string, Icon: LucideIcon, label: string]> = [
+  ["fanfare", PartyPopper, "Fanfare"],
+  ["correct", Check, "Correct! · Σωστό!"],
+  ["pause", Pause, "Paused · Παύση"],
+  ["resume", Play, "Back in play · Συνεχίζουμε"],
+  ["skip", SkipForward, "Game skipped · Επόμενο παιχνίδι"],
+  ["stop", Square, "Game stopped · Τέλος παιχνιδιού"],
+  ["round-end", Flag, "Round over · Τέλος γύρου"],
+];
+
+function Cue({ cue }: { cue: string }) {
+  const [, Icon, label] = cueLooks.find(([prefix]) =>
+    cue.startsWith(prefix),
+  ) ?? ["", Bell, "Buzzer"];
+  return (
+    <div className="fixed right-8 bottom-8 flex animate-fade-out items-center gap-3 rounded-2xl bg-signature px-6 py-4 text-tv-sm font-bold shadow-glow">
+      <Icon aria-hidden />
+      {label}
+    </div>
+  );
+}

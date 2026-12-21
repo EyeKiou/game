@@ -1,0 +1,897 @@
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from "@nestjs/common";
+import { randomInt, randomUUID } from "node:crypto";
+import type {
+  GameHostState,
+  GameModuleMetadata,
+  GamePlayerState,
+  GamePublicState,
+  GameState,
+  Participant,
+  QueuedGame,
+  SelectionMode,
+} from "@gameon/types";
+import type { GameAction, GameContext, GameModule } from "@gameon/game-sdk";
+import {
+  gameModules,
+  type ChallengeState,
+} from "../../../../packages/game-modules/src";
+import { gameContent, type SampleItem } from "../../../../packages/game-modules/src";
+import { EventsService } from "../events/events.service";
+import { RealtimeGateway } from "../realtime/realtime.gateway";
+import { StorageService } from "../storage/storage.service";
+
+type Team = {
+  id: string;
+  name: string;
+  participantIds: string[];
+  score: number;
+};
+type Prize = {
+  id: string;
+  name: string;
+  bonusPoints: number;
+  awardedTo?: string;
+};
+type EngineRoom = {
+  state: GameState;
+  queue: QueuedGame[];
+  currentGame: QueuedGame | null;
+  timer: { endsAt: string | null; remainingMs: number; paused: boolean };
+  selectedIds: string[];
+  selectionMode: SelectionMode;
+  selectionCount: number;
+  teams: Team[];
+  prizes: Prize[];
+  leaderboardVisible: boolean;
+  audienceVotingEnabled: boolean;
+  cue: string | null;
+  spotlight: { active: boolean; candidateIds: string[]; winnerIds: string[] };
+  privateState: Record<string, unknown>;
+  moduleState: ChallengeState;
+  contentOverrides: Record<string, SampleItem[]>;
+  audienceRevealed: boolean;
+  audienceVotes: Record<string, string>;
+  /** Set when the current prompt was answered correctly: the game moves to the next prompt at `at`. */
+  advance: { at: number; queueId: string; index: number } | null;
+  undo: Array<{
+    participants: Array<{
+      id: string;
+      employeeScore: number;
+      audienceScore: number;
+      competitionStatus: Participant["competitionStatus"];
+    }>;
+    teams: Team[];
+  }>;
+};
+const modules = gameModules;
+
+@Injectable()
+export class GamesService {
+  private readonly rooms = new Map<string, EngineRoom>();
+  constructor(
+    private readonly events: EventsService,
+    private readonly realtime: RealtimeGateway,
+    private readonly storage: StorageService,
+  ) {
+    // Options added after a room was saved start at their default.
+    events.whenOpened((code, game) =>
+      this.rooms.set(code, { ...this.initial(), ...game }),
+    );
+    const timer = setInterval(() => this.tick(), 1000);
+    timer.unref();
+  }
+  initialize(code: string) {
+    this.rooms.set(code, this.initial());
+  }
+  remove(code: string) {
+    this.rooms.delete(code);
+  }
+  catalog() {
+    return modules.map((module) => this.metadata(module));
+  }
+  content(code: string, token: string, gameId: string) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    return r.contentOverrides[gameId] ?? gameContent[gameId] ?? [];
+  }
+  setContent(code: string, token: string, gameId: string, items: SampleItem[]) {
+    this.events.authorize(code, token);
+    if (!modules.some(m => m.id === gameId)) throw new NotFoundException("Game module not found");
+    if (!Array.isArray(items) || items.length < 1 || items.length > 100) throw new BadRequestException("Provide 1 to 100 content items");
+    const valid = items.every(item => item && typeof item.prompt?.en === "string" && typeof item.prompt?.el === "string" && item.prompt.en.length <= 500 && item.prompt.el.length <= 500);
+    if (!valid) throw new BadRequestException("Every item needs English and Greek prompt text");
+    const r = this.room(code); r.contentOverrides[gameId] = items;
+    if (r.currentGame?.id === gameId) r.moduleState = this.module(r)!.onStart(this.module(r)!.createInitialState(), this.context(code, r));
+    return this.changed(code);
+  }
+  hostState(code: string, token: string): GameHostState {
+    this.events.authorize(code, token);
+    return this.buildHostState(code);
+  }
+  publicStateFor(code: string) {
+    return this.publicState(code);
+  }
+  playerState(code: string, participantId: string) {
+    return this.playerStates(code).find((p) => p.id === participantId)?.state;
+  }
+  refresh(code: string) {
+    return this.changed(code);
+  }
+  hostAction(code: string, token: string, type: string, payload: unknown) {
+    this.events.authorize(code, token);
+    const r = this.room(code), module = this.module(r);
+    if (!module) throw new BadRequestException("No game module is active");
+    const data = (payload ?? {}) as { boxId?: string };
+    if (type === "reveal-box") {
+      const boxId = data.boxId ?? r.moduleState.selectedBoxId;
+      if (!boxId) throw new BadRequestException("Choose a box before revealing it");
+      if (r.moduleState.claimedBoxIds.includes(boxId)) throw new BadRequestException("That box has already been claimed");
+      payload = { ...data, boxId };
+    }
+    if (type === "correct-word") {
+      const firstId = r.selectedIds[0], person = this.events.competitionParticipants(code).find(p => p.id === firstId);
+      if (!person) throw new BadRequestException("Select a clue giver or team first");
+      const team = r.teams.find(t => t.participantIds.includes(person.id));
+      if (team) team.score += 1;
+      else this.events.updateCompetitionParticipant(code, person.id, { employeeScore: person.employeeScore + 1 });
+    }
+    r.moduleState = module.onHostAction(r.moduleState, { type, payload }, this.context(code, r));
+    if (type === "next-prompt" || type === "next-image" || type === "next-stage") {
+      r.advance = null;
+      // A new prompt after time is up has to reopen the round, or nobody can answer it.
+      if (r.state === "ROUND_REVIEW" || r.state === "SCORE_UPDATE")
+        r.state = "ROUND_ACTIVE";
+      this.startTimer(r);
+    }
+    this.checkSolved(code, r);
+    return this.changed(code);
+  }
+  audienceVote(code: string, participantId: string, choice: string) {
+    const r = this.room(code);
+    if (!r.audienceVotingEnabled) throw new BadRequestException("Audience voting is closed");
+    const cleanChoice = String(choice ?? "").trim().slice(0, 100);
+    if (!cleanChoice) throw new BadRequestException("Choose a poll response");
+    const firstVote = !(participantId in r.audienceVotes);
+    r.audienceVotes[participantId] = cleanChoice;
+    if (firstVote) {
+      const p = this.events.competitionParticipants(code).find(x => x.id === participantId);
+      if (p) this.events.updateCompetitionParticipant(code, p.id, { audienceScore: p.audienceScore + 1 });
+    }
+    this.changed(code);
+    return { accepted: true };
+  }
+  enqueue(code: string, token: string, gameId: string) {
+    this.events.authorize(code, token);
+    const meta = modules.find((m) => m.id === gameId);
+    if (!meta) throw new NotFoundException("Game module not found");
+    const room = this.room(code);
+    room.queue.push({ ...this.metadata(meta), queueId: randomUUID() });
+    const defaults: Partial<Record<string, SelectionMode>> = {
+      "fastest-finger": "ALL_EMPLOYEES", "picture-duel": "DUEL", "who-is-it": "ALL_EMPLOYEES",
+      "describe-the-word": "TEAMS", "find-it-first": "DUEL", "cup-tower": "MULTI",
+      "comeback-challenge": "ALL_EMPLOYEES", "mystery-gifts": "SINGLE", "grand-final": "DUEL",
+    };
+    room.selectionMode = defaults[gameId] ?? "SINGLE";
+    room.selectionCount = gameId === "cup-tower" ? 2 : gameId === "grand-final" ? 2 : 3;
+    return this.changed(code);
+  }
+  reorder(code: string, token: string, ids: string[]) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    if (
+      ids.length !== r.queue.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !r.queue.some((g) => g.queueId === id))
+    )
+      throw new BadRequestException("Queue order is invalid");
+    r.queue = ids.map((id) => r.queue.find((g) => g.queueId === id)!);
+    return this.changed(code);
+  }
+  dequeue(code: string, token: string, queueId: string) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    // Removing the game being played moves the show on, like skipping it.
+    if (r.currentGame?.queueId === queueId) this.skipCurrent(code, r);
+    else r.queue = r.queue.filter((g) => g.queueId !== queueId);
+    return this.changed(code);
+  }
+  control(code: string, token: string, action: string) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    if (["start", "next-step", "next", "skip", "end"].includes(action)) r.advance = null;
+    if (action === "start") {
+      if (r.state !== "LOBBY")
+        throw new BadRequestException("Return to the lobby before starting");
+      if (!r.queue.length)
+        throw new BadRequestException("Add a game to the playlist first");
+      r.currentGame = r.queue[0]!;
+      r.state = "GAME_INTRO";
+      this.beginModule(code, r);
+    } else if (action === "pause") {
+      if (r.state !== "ROUND_ACTIVE" || r.timer.paused || !r.timer.endsAt)
+        throw new BadRequestException("No active timer to pause");
+      r.timer.remainingMs = Math.max(
+        0,
+        Date.parse(r.timer.endsAt ?? "") - Date.now(),
+      );
+      r.timer.endsAt = null;
+      r.timer.paused = true;
+      r.cue = `pause:${Date.now()}`;
+    } else if (action === "resume") {
+      if (!r.timer.paused) throw new BadRequestException("Timer is not paused");
+      r.timer.endsAt = new Date(Date.now() + r.timer.remainingMs).toISOString();
+      r.timer.paused = false;
+      r.cue = `resume:${Date.now()}`;
+    } else if (action === "next-step" || action === "next") {
+      if (r.state === "CONTESTANT_SELECTION")
+        throw new BadRequestException(
+          "Confirm the contestant selection before starting the round",
+        );
+      const wasPlaying = r.state === "ROUND_ACTIVE";
+      this.nextStep(code, r);
+      // The host ending a round early gets the same gong as a round that runs to the end.
+      if (wasPlaying) r.cue = `round-end:${Date.now()}`;
+    } else if (action === "skip") {
+      if (!r.queue.length)
+        throw new BadRequestException("The playlist is empty");
+      this.skipCurrent(code, r);
+      r.cue = `skip:${Date.now()}`;
+    } else if (action === "end") {
+      r.cue = `stop:${Date.now()}`;
+      r.state = "LOBBY";
+      r.currentGame = null;
+      r.timer = { endsAt: null, remainingMs: 0, paused: false };
+      r.spotlight.active = false;
+      r.selectedIds = [];
+    } else if (action === "toggle-leaderboard")
+      r.leaderboardVisible = !r.leaderboardVisible;
+    else if (action === "toggle-voting") {
+      r.audienceVotingEnabled = !r.audienceVotingEnabled;
+      if (r.audienceVotingEnabled) { r.audienceRevealed = false; r.audienceVotes = {}; }
+    } else if (action === "reveal-votes") r.audienceRevealed = true;
+    else if (action.startsWith("cue:"))
+      r.cue = `${action.slice(4)}:${Date.now()}`;
+    else throw new BadRequestException("Unknown game control");
+    return this.changed(code);
+  }
+  select(
+    code: string,
+    token: string,
+    input: {
+      mode?: SelectionMode;
+      count?: number;
+      teams?: number;
+      language?: "en" | "el";
+      manualIds?: string[];
+      action?: "reroll" | "confirm";
+    },
+  ) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    if (input.action === "confirm") {
+      if (r.state !== "CONTESTANT_SELECTION" || !r.selectedIds.length)
+        throw new BadRequestException("Select contestants first");
+      for (const id of r.selectedIds) {
+        const p = this.events
+          .competitionParticipants(code)
+          .find((x) => x.id === id);
+        if (p)
+          this.events.updateCompetitionParticipant(code, id, {
+            timesSelected: p.timesSelected + 1,
+          });
+      }
+      this.applyModuleHostAction(code, r, { type: "selection-confirmed", payload: { participantIds: r.selectedIds } });
+      r.spotlight.active = false;
+      r.state = "ROUND_ACTIVE";
+      this.startTimer(r);
+      return this.changed(code);
+    }
+    if (r.state !== "GAME_INTRO" && r.state !== "CONTESTANT_SELECTION")
+      throw new BadRequestException("Contestant selection is not active");
+    r.state = "CONTESTANT_SELECTION";
+    if (input.mode) r.selectionMode = input.mode;
+    if (input.count)
+      r.selectionCount = Math.max(1, Math.min(20, Math.floor(input.count)));
+    const comeback = r.currentGame?.id === "comeback-challenge";
+    let candidates = this.events
+      .competitionParticipants(code)
+      .filter(
+        (p) =>
+          p.category === "EMPLOYEE" &&
+          p.status === "APPROVED" &&
+          p.competitionStatus === (comeback ? "ELIMINATED" : "ACTIVE") &&
+          p.connected,
+      );
+    if (r.currentGame?.languageCompatibility === "same_language_only") {
+      const preferred =
+        input.language ?? this.leastSelectedLanguage(candidates);
+      candidates = candidates.filter((p) => p.language === preferred);
+    }
+    const teamCount = Math.max(
+      2,
+      Math.min(candidates.length, input.teams ?? 2),
+    );
+    let count =
+      r.selectionMode === "SINGLE"
+        ? 1
+        : r.selectionMode === "DUEL"
+          ? 2
+          : r.selectionMode === "ALL_EMPLOYEES" || r.selectionMode === "TEAMS"
+            ? candidates.length
+            : r.selectionCount;
+    if (input.manualIds) {
+      const chosen = input.manualIds
+        .map((id) => candidates.find((p) => p.id === id))
+        .filter((p): p is Participant => !!p);
+      if (chosen.length !== input.manualIds.length)
+        throw new BadRequestException(
+          "Manual selection includes an ineligible player",
+        );
+      candidates = this.fairOrder(chosen);
+      count = chosen.length;
+    } else if (r.currentGame?.id === "grand-final") candidates = [...candidates].sort((a,b) => b.employeeScore - a.employeeScore);
+    else candidates = this.fairOrder(candidates);
+    const maxPlayers = r.currentGame?.maxPlayers ?? candidates.length;
+    const selected = candidates.slice(
+      0,
+      Math.min(candidates.length, count, maxPlayers),
+    );
+    if (selected.length < (r.currentGame?.minPlayers ?? 1))
+      throw new BadRequestException(
+        "This game needs more eligible contestants",
+      );
+    if (r.selectionMode === "TEAMS" && selected.length < 2)
+      throw new BadRequestException(
+        "At least two eligible employees are required to create teams",
+      );
+    r.selectedIds = selected.map((p) => p.id);
+    r.spotlight = {
+      active: true,
+      candidateIds: candidates.map((p) => p.id),
+      winnerIds: r.selectedIds,
+    };
+    if (r.selectionMode === "TEAMS")
+      r.teams = this.assignTeams(code, selected, teamCount);
+    return this.changed(code);
+  }
+  score(
+    code: string,
+    token: string,
+    input: {
+      participantId?: string;
+      teamId?: string;
+      delta: number;
+      correct?: boolean;
+      timeMs?: number;
+      maxPoints?: number;
+      field?: "employeeScore" | "audienceScore";
+      action?:
+        | "eliminate"
+        | "reinstate"
+        | "finalist"
+        | "correct"
+        | "incorrect"
+        | "auto"
+        | "undo";
+    },
+  ) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    if (input.action === "undo") {
+      const prev = r.undo.pop();
+      if (!prev) throw new BadRequestException("Nothing to undo");
+      for (const p of prev.participants)
+        this.events.updateCompetitionParticipant(code, p.id, p);
+      r.teams = prev.teams;
+      return this.changed(code);
+    }
+    const people = this.events.competitionParticipants(code);
+    r.undo.push({
+      participants: people.map(
+        ({ id, employeeScore, audienceScore, competitionStatus }) => ({
+          id,
+          employeeScore,
+          audienceScore,
+          competitionStatus,
+        }),
+      ),
+      teams: r.teams.map((t) => ({
+        ...t,
+        participantIds: [...t.participantIds],
+      })),
+    });
+    if (r.undo.length > 40) r.undo.shift();
+    if (input.participantId) {
+      const p = people.find((x) => x.id === input.participantId);
+      if (!p) throw new NotFoundException("Participant not found");
+      if (input.action === "eliminate")
+        this.events.updateCompetitionParticipant(code, p.id, {
+          competitionStatus: "ELIMINATED",
+        });
+      else if (input.action === "reinstate")
+        this.events.updateCompetitionParticipant(code, p.id, {
+          competitionStatus: "ACTIVE",
+        });
+      else if (input.action === "finalist")
+        this.events.updateCompetitionParticipant(code, p.id, {
+          competitionStatus: "FINALIST",
+        });
+      else {
+        const field = input.field ?? "employeeScore";
+        const durationMs = (r.currentGame?.defaultDurationSec ?? 30) * 1000;
+        const autoPoints =
+          input.action === "auto" && input.correct
+            ? Math.round(
+                (input.maxPoints ?? 100) *
+                  Math.max(
+                    0,
+                    Math.min(
+                      1,
+                      1 - Math.max(0, input.timeMs ?? 0) / durationMs,
+                    ),
+                  ),
+              )
+            : 0;
+        const delta =
+          input.action === "correct"
+            ? input.delta || 100
+            : input.action === "auto"
+              ? autoPoints
+              : Math.trunc(Number(input.delta) || 0);
+        this.events.updateCompetitionParticipant(code, p.id, {
+          [field]: Math.max(0, p[field] + delta),
+        });
+      }
+      if (
+        input.action === "correct" ||
+        input.action === "incorrect" ||
+        (input.action === "auto" && input.correct)
+      )
+        this.applyModuleHostAction(code, r, {
+          type: "adjudicate",
+          payload: { participantId: p.id, correct: input.action !== "incorrect" },
+        });
+      this.checkSolved(code, r);
+    } else if (input.teamId) {
+      const team = r.teams.find((t) => t.id === input.teamId);
+      if (!team) throw new NotFoundException("Team not found");
+      team.score = Math.max(
+        0,
+        team.score + Math.trunc(Number(input.delta) || 0),
+      );
+    } else throw new BadRequestException("Choose a player or team");
+    return this.changed(code);
+  }
+  prize(
+    code: string,
+    token: string,
+    input: {
+      action: "add" | "remove" | "award";
+      id?: string;
+      name?: string;
+      bonusPoints?: number;
+      participantId?: string;
+    },
+  ) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    if (input.action === "add") {
+      const name = String(input.name ?? "")
+        .trim()
+        .slice(0, 100);
+      if (!name) throw new BadRequestException("Prize name is required");
+      r.prizes.push({
+        id: randomUUID(),
+        name,
+        bonusPoints: Math.max(0, Math.trunc(Number(input.bonusPoints) || 0)),
+      });
+    } else {
+      const prize = r.prizes.find((p) => p.id === input.id);
+      if (!prize) throw new NotFoundException("Prize not found");
+      if (input.action === "remove")
+        r.prizes = r.prizes.filter((p) => p.id !== prize.id);
+      else {
+        prize.awardedTo = input.participantId;
+        if (input.participantId && prize.bonusPoints) {
+          r.undo.push({
+            participants: this.events
+              .competitionParticipants(code)
+              .map(
+                ({ id, employeeScore, audienceScore, competitionStatus }) => ({
+                  id,
+                  employeeScore,
+                  audienceScore,
+                  competitionStatus,
+                }),
+              ),
+            teams: r.teams.map((t) => ({
+              ...t,
+              participantIds: [...t.participantIds],
+            })),
+          });
+          const p = this.events
+            .competitionParticipants(code)
+            .find((x) => x.id === input.participantId);
+          if (p)
+            this.events.updateCompetitionParticipant(code, p.id, {
+              employeeScore: p.employeeScore + prize.bonusPoints,
+            });
+        }
+      }
+    }
+    return this.changed(code);
+  }
+  playerInput(code: string, participantId: string, input: unknown) {
+    const r = this.room(code);
+    if (r.state !== "ROUND_ACTIVE")
+      throw new BadRequestException("There is no active round");
+    if (r.advance)
+      throw new BadRequestException("This question is closed. The next one is coming up");
+    const module = this.module(r);
+    if (module) {
+      if (participantId in r.moduleState.responses)
+        throw new BadRequestException("You already submitted an answer for this prompt");
+      if (r.currentGame?.id === "mystery-gifts" && !r.selectedIds.includes(participantId))
+        throw new BadRequestException("Only the selected player can choose a gift");
+      const person = this.events.competitionParticipants(code).find(p => p.id === participantId);
+      const award = module.scorePlayerInput?.(r.moduleState, participantId, input, this.context(code, r));
+      if (person && award) {
+        const changes: Partial<Pick<Participant, "employeeScore" | "audienceScore" | "competitionStatus">> = {};
+        if (person.category === "EMPLOYEE" && award.employeePoints) changes.employeeScore = person.employeeScore + award.employeePoints;
+        if (award.audiencePoints) changes.audienceScore = person.audienceScore + award.audiencePoints;
+        if (award.reinstate) changes.competitionStatus = "ACTIVE";
+        if (Object.keys(changes).length) this.events.updateCompetitionParticipant(code, participantId, changes);
+      }
+      r.moduleState = module.onPlayerInput(
+        r.moduleState,
+        participantId,
+        input,
+        this.context(code, r),
+      );
+    }
+    r.privateState.submissions = {
+      ...(r.privateState.submissions as Record<string, unknown>),
+      [participantId]: input,
+    };
+    this.checkSolved(code, r);
+    this.changed(code);
+    return { accepted: true };
+  }
+  private initial(): EngineRoom {
+    return {
+      state: "LOBBY",
+      queue: [],
+      currentGame: null,
+      timer: { endsAt: null, remainingMs: 0, paused: false },
+      selectedIds: [],
+      selectionMode: "SINGLE",
+      selectionCount: 3,
+      teams: [],
+      prizes: [],
+      leaderboardVisible: false,
+      audienceVotingEnabled: false,
+      cue: null,
+      spotlight: { active: false, candidateIds: [], winnerIds: [] },
+      privateState: { submissions: {} },
+      moduleState: gameModules[0]!.createInitialState(),
+      contentOverrides: {},
+      audienceRevealed: false,
+      audienceVotes: {},
+      advance: null,
+      undo: [],
+    };
+  }
+  private room(code: string) {
+    const r = this.rooms.get(code.toUpperCase());
+    if (!r) throw new NotFoundException("Room not found");
+    return r;
+  }
+  private fairOrder(people: Participant[]) {
+    return [...people].sort(
+      (a, b) => a.timesSelected - b.timesSelected || randomInt(2) - 1,
+    );
+  }
+  private leastSelectedLanguage(people: Participant[]): "en" | "el" {
+    return people.filter((p) => p.language === "en").length >=
+      people.filter((p) => p.language === "el").length
+      ? "en"
+      : "el";
+  }
+  private module(r: EngineRoom) {
+    return gameModules.find((m) => m.id === r.currentGame?.id);
+  }
+  private metadata(module: GameModule<ChallengeState>): GameModuleMetadata {
+    return {
+      id: module.id,
+      title: module.title,
+      description: module.description,
+      type: module.type,
+      languageCompatibility: module.languageCompatibility,
+      defaultDurationSec: module.defaultDurationSec,
+      supportsAudienceVoting: module.supportsAudienceVoting,
+      minPlayers: module.minPlayers,
+      maxPlayers: module.maxPlayers,
+    };
+  }
+  private context(code: string, r: EngineRoom): GameContext {
+    return {
+      roomCode: code,
+      now: Date.now(),
+      players: this.events.competitionParticipants(code),
+      config: r.currentGame ? { items: r.contentOverrides[r.currentGame.id] } : {},
+    };
+  }
+  private beginModule(code: string, r: EngineRoom) {
+    const module = this.module(r);
+    if (!module) return;
+    r.moduleState = module.onStart(
+      module.createInitialState(),
+      this.context(code, r),
+    );
+  }
+  private applyModuleHostAction(
+    code: string,
+    r: EngineRoom,
+    action: GameAction,
+  ) {
+    const module = this.module(r);
+    if (module)
+      r.moduleState = module.onHostAction(
+        r.moduleState,
+        action,
+        this.context(code, r),
+      );
+  }
+  private assignTeams(
+    code: string,
+    people: Participant[],
+    count: number,
+  ): Team[] {
+    const teams = Array.from({ length: count }, (_, i) => ({
+      id: randomUUID(),
+      name: `Team ${i + 1}`,
+      participantIds: [] as string[],
+      score: 0,
+    }));
+    this.fairOrder(people).forEach((p, i) => {
+      const team = teams[i % teams.length]!;
+      team.participantIds.push(p.id);
+      this.events.updateCompetitionParticipant(code, p.id, { teamId: team.id });
+    });
+    return teams;
+  }
+  /** Drops the current game (or the first one) and opens the next, or returns to the lobby. */
+  private skipCurrent(code: string, r: EngineRoom) {
+    const currentIndex = r.currentGame
+      ? r.queue.findIndex((game) => game.queueId === r.currentGame?.queueId)
+      : 0;
+    if (currentIndex >= 0) r.queue.splice(currentIndex, 1);
+    r.currentGame = r.queue[0] ?? null;
+    r.state = r.currentGame ? "GAME_INTRO" : "LOBBY";
+    r.timer = { endsAt: null, remainingMs: 0, paused: false };
+    r.advance = null;
+    r.spotlight.active = false;
+    r.selectedIds = [];
+    if (r.currentGame) this.beginModule(code, r);
+  }
+  private nextStep(code: string, r: EngineRoom) {
+    const next: Partial<Record<GameState, GameState>> = {
+      GAME_INTRO: "CONTESTANT_SELECTION",
+      CONTESTANT_SELECTION: "ROUND_ACTIVE",
+      ROUND_ACTIVE: "ROUND_REVIEW",
+      ROUND_REVIEW: "SCORE_UPDATE",
+      SCORE_UPDATE: "LEADERBOARD",
+    };
+    if (r.state === "LOBBY") {
+      if (!r.queue.length)
+        throw new BadRequestException("Add a game to the playlist first");
+      r.currentGame = r.queue[0]!;
+      r.state = "GAME_INTRO";
+      this.beginModule(code, r);
+    } else if (r.state === "LEADERBOARD") {
+      const currentIndex = r.currentGame
+        ? r.queue.findIndex((game) => game.queueId === r.currentGame?.queueId)
+        : 0;
+      if (currentIndex >= 0) r.queue.splice(currentIndex, 1);
+      r.currentGame = r.queue[0] ?? null;
+      r.state = r.currentGame ? "GAME_INTRO" : "FINAL_PODIUM";
+      if (r.state === "FINAL_PODIUM") r.cue = "fanfare";
+      else this.beginModule(code, r);
+    } else {
+      r.state = next[r.state] ?? "LOBBY";
+      if (r.state === "ROUND_ACTIVE") this.startTimer(r);
+    }
+  }
+  private startTimer(r: EngineRoom) {
+    const ms = (r.currentGame?.defaultDurationSec ?? 30) * 1000;
+    r.timer = {
+      endsAt: new Date(Date.now() + ms).toISOString(),
+      remainingMs: ms,
+      paused: false,
+    };
+  }
+  /** A correct answer reveals the solution, stops the clock and schedules the next prompt. */
+  private checkSolved(code: string, r: EngineRoom) {
+    const module = this.module(r);
+    if (r.state !== "ROUND_ACTIVE" || r.advance || !r.currentGame || !module?.isSolved?.(r.moduleState))
+      return;
+    r.moduleState = module.onHostAction(r.moduleState, { type: "reveal" }, this.context(code, r));
+    r.timer = { endsAt: null, remainingMs: 0, paused: false };
+    r.cue = `correct:${Date.now()}`;
+    r.advance = {
+      at: Date.now() + GamesService.ADVANCE_DELAY_MS,
+      queueId: r.currentGame.queueId,
+      index: r.moduleState.index,
+    };
+  }
+  /** Next prompt, or the round review after the last one. */
+  private advance(code: string, r: EngineRoom) {
+    const pending = r.advance;
+    r.advance = null;
+    const module = this.module(r);
+    // The host may have moved on already; then there is nothing to do.
+    if (
+      !pending || !module || r.state !== "ROUND_ACTIVE" ||
+      r.currentGame?.queueId !== pending.queueId || r.moduleState.index !== pending.index
+    )
+      return;
+    if (r.moduleState.index + 1 < r.moduleState.items.length) {
+      r.moduleState = module.onHostAction(r.moduleState, { type: "next-prompt" }, this.context(code, r));
+      this.startTimer(r);
+    } else this.finishRound(r);
+  }
+  /** After the last prompt the show goes straight to the scores. The host can still mark answers there. */
+  private finishRound(r: EngineRoom) {
+    r.cue = `round-end:${Date.now()}`;
+    r.state = "LEADERBOARD";
+    r.leaderboardVisible = true;
+    r.timer = { endsAt: null, remainingMs: 0, paused: false };
+  }
+  /** Time is up: show the answer, then move on to the next prompt like a correct answer does. */
+  private expire(code: string, r: EngineRoom) {
+    const module = this.module(r);
+    r.timer = { endsAt: null, remainingMs: 0, paused: false };
+    r.cue = `buzzer:${Date.now()}`;
+    if (!module || !r.currentGame) {
+      r.state = "ROUND_REVIEW";
+      return;
+    }
+    r.moduleState = module.onTimerExpire(r.moduleState, this.context(code, r));
+    // A gift box only has a prize once a player picks it, so there is nothing to show.
+    if (r.currentGame.id !== "mystery-gifts")
+      r.moduleState = module.onHostAction(r.moduleState, { type: "reveal" }, this.context(code, r));
+    r.advance = {
+      at: Date.now() + GamesService.ADVANCE_DELAY_MS,
+      queueId: r.currentGame.queueId,
+      index: r.moduleState.index,
+    };
+  }
+  private static readonly ADVANCE_DELAY_MS = 3000;
+  private tick() {
+    for (const [code, r] of this.rooms) {
+      if (r.advance && Date.now() >= r.advance.at) {
+        this.advance(code, r);
+        this.changed(code);
+        continue;
+      }
+      if (
+        r.timer.endsAt &&
+        Date.now() >= Date.parse(r.timer.endsAt) &&
+        r.state === "ROUND_ACTIVE"
+      ) {
+        this.expire(code, r);
+        this.changed(code);
+      }
+    }
+  }
+  private publicState(code: string): GamePublicState {
+    const r = this.room(code),
+      people = this.events.competitionParticipants(code),
+      lookup = (id: string) => people.find((p) => p.id === id);
+    return {
+      state: r.state,
+      currentGame: r.currentGame,
+      timer: r.timer,
+      selectedPlayers: r.selectedIds
+        .map(lookup)
+        .filter((p): p is Participant => !!p)
+        .map(
+          ({
+            status: _status,
+            timesSelected: _times,
+            employeeScore: _employee,
+            audienceScore: _audience,
+            competitionStatus: _competition,
+            teamId: _team,
+            ...participant
+          }) => participant,
+        ),
+      teams: r.teams.map((team) => ({
+        ...team,
+        score: r.leaderboardVisible ? team.score : 0,
+      })),
+      leaderboard: r.leaderboardVisible
+        ? people
+            .filter((p) => p.category === "EMPLOYEE")
+            .sort((a, b) => b.employeeScore - a.employeeScore)
+            .map((p) => ({
+              id: p.id,
+              firstName: p.firstName,
+              score: p.employeeScore,
+            }))
+        : [],
+      leaderboardVisible: r.leaderboardVisible,
+      audienceVotingEnabled: r.audienceVotingEnabled,
+      audienceResults: r.audienceRevealed ? this.voteResults(r) : [],
+      spotlight: r.spotlight,
+      cue: r.cue,
+      moduleState: this.module(r)?.getPublicState(r.moduleState) ?? { gameId: r.currentGame?.id ?? "" },
+    };
+  }
+  private buildHostState(code: string): GameHostState {
+    const r = this.room(code),
+      pub = this.publicState(code),
+      people = this.events.competitionParticipants(code);
+    return {
+      ...pub,
+      queue: r.queue,
+      privateState: {
+        ...r.privateState,
+        module: this.module(r)?.getHostPrivateState(r.moduleState),
+      },
+      participantPrivateState: people,
+      prizes: r.prizes,
+      selectionMode: r.selectionMode,
+      selectionCount: r.selectionCount,
+      audienceVotes: Object.entries(r.audienceVotes).map(([participantId, choice]) => ({ participantId, choice })),
+    };
+  }
+  private playerStates(
+    code: string,
+  ): Array<{ id: string; state: GamePlayerState }> {
+    const r = this.room(code),
+      people = this.events.competitionParticipants(code);
+    return people.map((p) => ({
+      id: p.id,
+      state: {
+        state: r.state,
+        language: p.language,
+        prompt: r.currentGame?.title[p.language],
+        personalScore: p.employeeScore,
+        team: r.teams.find((t) => t.participantIds.includes(p.id)),
+        timer: r.timer,
+        status: p.competitionStatus,
+        approvalStatus: p.status,
+        audienceVotingEnabled: r.audienceVotingEnabled,
+        audienceResults: r.audienceRevealed ? this.voteResults(r) : [],
+        moduleState: this.module(r)?.getPlayerState(
+          r.moduleState,
+          p.id,
+          p.language,
+        ) ?? { gameId: r.currentGame?.id ?? "" },
+      },
+    }));
+  }
+  private voteResults(r: EngineRoom) {
+    const counts = new Map<string, number>();
+    for (const choice of Object.values(r.audienceVotes)) counts.set(choice, (counts.get(choice) ?? 0) + 1);
+    return [...counts].map(([choice, votes]) => ({ choice, votes })).sort((a,b) => b.votes-a.votes);
+  }
+  /** Every change to a room ends here: it is saved, then sent to all screens. */
+  private changed(code: string) {
+    const r = this.room(code);
+    this.storage.saveGame(code.toUpperCase(), () => r);
+    const host = this.buildHostState(code);
+    this.realtime.broadcastGame(
+      code,
+      this.publicState(code),
+      host,
+      this.playerStates(code),
+    );
+    return host;
+  }
+}

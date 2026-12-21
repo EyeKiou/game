@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), Arial, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
+}
+
+/* GAMEON design tokens. Names stay stable; values follow the brand palette in CLAUDE.MD. */
+@theme {
+  --color-canvas: #10111b; /* Deep Midnight: app background */
+  --color-navy: #171a2b; /* Dark Navy: header, nav, sticky bars */
+  --color-panel: #202338; /* Surface Dark: cards */
+  --color-raised: #292d45; /* Surface Elevated: tiles, secondary buttons */
+  --color-line: #383d57; /* Border: dividers */
+  --color-line-strong: #6b7192; /* Form borders: 3:1 against the canvas */
+  --color-muted: #a7adc2;
+  --color-brand: #7856ff; /* Electric Purple: primary actions */
+  --color-brand-soft: #b9a6ff; /* Purple text on dark surfaces */
+  --color-cyan: #22d3ee; /* Interactive highlights */
+  --color-pink: #ff4fa3; /* Competition highlights */
+  --color-pink-deep: #c92d76; /* Fill behind white text, for contrast */
+  --color-yellow: #ffd84d; /* Prizes and winners */
+  --color-success: #35d39a;
+  --color-warning: #ffb84d;
+  --color-danger: #ff5c70;
+
+  /* Type that scales with the TV, so it reads across a room. */
+  --text-tv-sm: clamp(1.1rem, 1.6vw, 2rem);
+  --text-tv-md: clamp(1.4rem, 2.2vw, 2.8rem);
+  --text-tv-lg: clamp(2rem, 3.8vw, 4.75rem);
+  --text-tv-xl: clamp(3.5rem, 8vw, 10rem);
+
+  --shadow-glow: 0 0 48px rgb(120 86 255 / 24%);
+  --shadow-bar: 0 16px 40px -12px rgb(0 0 0 / 60%);
+
+  --animate-pop: pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.3);
+    }
+  }
+  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  --animate-trophy: trophy 1.2s ease-in-out infinite alternate;
+  @keyframes trophy {
+    from {
+      transform: rotate(-8deg);
+    }
+    to {
+      transform: rotate(8deg) scale(1.1);
+    }
+  }
+  --animate-tick: tick 1s ease-out infinite;
+  @keyframes tick {
+    from {
+      transform: scale(1.08);
+    }
+  }
+  --animate-fade-out: fade-out 4s forwards;
+  @keyframes fade-out {
+    0%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+}
+
+/* The two brand gradients, used sparingly. */
+@utility bg-signature {
+  background-image: linear-gradient(135deg, #7856ff 0%, #22d3ee 100%);
+}
+@utility bg-premium {
+  background-image: linear-gradient(135deg, #171a2b 0%, #30205d 100%);
+}
+@utility text-signature {
+  background-image: linear-gradient(135deg, #9d85ff 0%, #22d3ee 100%);
+  background-clip: text;
+  color: transparent;
+}
+/* The stage: a soft spotlight behind the TV and the game screens. */
+@utility bg-stage {
+  background-color: var(--color-canvas);
+  background-image:
+    radial-gradient(60% 50% at 50% 0%, rgb(120 86 255 / 18%), transparent 70%),
+    radial-gradient(40% 40% at 100% 100%, rgb(34 211 238 / 8%), transparent 70%);
+  background-attachment: fixed;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-canvas font-sans text-white antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display leading-tight font-bold tracking-tight wrap-anywhere;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-cyan;
+  }
+  ::selection {
+    @apply bg-brand/40;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* Animations opt out one by one with motion-reduce:, since some carry timing (the TV cue). */
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

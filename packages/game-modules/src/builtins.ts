@@ -1,0 +1,135 @@
+import type { GameModule } from "@gameon/game-sdk";
+import { gameContent, type SampleItem } from "./content";
+import type { Language, Participant } from "@gameon/types";
+
+export type ChallengeState = {
+  gameId: string;
+  startedAt: number | null;
+  expired: boolean;
+  index: number;
+  revealed: boolean;
+  selectedIds: string[];
+  revealedLetters: string[];
+  claimedBoxIds: string[];
+  selectedBoxId?: string;
+  responses: Record<string, { value: string; submittedAt: number }>;
+  adjudication: Record<string, "CORRECT" | "INCORRECT">;
+  items: SampleItem[];
+};
+
+const metadata = {
+  "fastest-finger": { title:{en:"Fastest Finger",el:"Το Πιο Γρήγορο Δάχτυλο"},description:{en:"Everyone answers bilingual questions simultaneously.",el:"Όλοι απαντούν ταυτόχρονα σε δίγλωσσες ερωτήσεις."},type:"digital",languageCompatibility:"parallel_bilingual",defaultDurationSec:30,supportsAudienceVoting:true,minPlayers:1,maxPlayers:100 },
+  "picture-duel": { title:{en:"Picture Duel",el:"Μονομαχία Εικόνων"},description:{en:"Two contestants identify a sequence of visual prompts.",el:"Δύο παίκτες αναγνωρίζουν μια σειρά εικόνων."},type:"digital",languageCompatibility:"all",defaultDurationSec:45,supportsAudienceVoting:true,minPlayers:2,maxPlayers:2 },
+  "who-is-it": { title:{en:"Who Is It?",el:"Ποιος Είναι;"},description:{en:"Guess a person or character from a photo and clue.",el:"Μαντέψτε πρόσωπο ή χαρακτήρα από φωτογραφία και στοιχείο."},type:"digital",languageCompatibility:"parallel_bilingual",defaultDurationSec:30,supportsAudienceVoting:true,minPlayers:1,maxPlayers:100 },
+  "spin-and-solve": { title:{en:"Spin & Solve",el:"Γύρισε και Λύσε"},description:{en:"Reveal a hidden phrase letter by letter.",el:"Αποκαλύψτε μια κρυφή φράση γράμμα προς γράμμα."},type:"hybrid",languageCompatibility:"parallel_bilingual",defaultDurationSec:60,supportsAudienceVoting:true,minPlayers:1,maxPlayers:12 },
+  "describe-the-word": { title:{en:"Describe the Word",el:"Περιέγραψε τη Λέξη"},description:{en:"A clue giver describes a secret word to teammates.",el:"Ένας παίκτης περιγράφει τη μυστική λέξη στην ομάδα."},type:"physical",languageCompatibility:"same_language_only",defaultDurationSec:60,supportsAudienceVoting:true,minPlayers:2,maxPlayers:12 },
+  "find-it-first": { title:{en:"Find It First",el:"Βρες το Πρώτος"},description:{en:"Contestants race to find a room item.",el:"Οι παίκτες τρέχουν να βρουν ένα αντικείμενο στον χώρο."},type:"physical",languageCompatibility:"all",defaultDurationSec:45,supportsAudienceVoting:true,minPlayers:1,maxPlayers:6 },
+  "cup-tower": { title:{en:"Cup Tower",el:"Πύργος από Ποτήρια"},description:{en:"Build the tallest stable cup tower against the clock.",el:"Χτίστε τον ψηλότερο σταθερό πύργο από ποτήρια με χρονόμετρο."},type:"physical",languageCompatibility:"all",defaultDurationSec:60,supportsAudienceVoting:true,minPlayers:2,maxPlayers:4 },
+  "comeback-challenge": { title:{en:"Comeback Challenge",el:"Πρόκληση Επιστροφής"},description:{en:"Eliminated players compete for a place back in the game.",el:"Οι αποκλεισμένοι παίκτες διεκδικούν την επιστροφή τους."},type:"digital",languageCompatibility:"parallel_bilingual",defaultDurationSec:20,supportsAudienceVoting:true,minPlayers:1,maxPlayers:100 },
+  "mystery-gifts": { title:{en:"Mystery Gifts",el:"Μυστικά Δώρα"},description:{en:"Choose a numbered curtain to reveal a gift or effect.",el:"Επιλέξτε ένα αριθμημένο κουτί για να αποκαλύψετε δώρο ή έκπληξη."},type:"hybrid",languageCompatibility:"all",defaultDurationSec:30,supportsAudienceVoting:true,minPlayers:1,maxPlayers:12 },
+  "grand-final": { title:{en:"Grand Final",el:"Μεγάλος Τελικός"},description:{en:"A multi-stage championship for the finalists.",el:"Ένα πολυσταδιακό πρωτάθλημα για τους φιναλίστ."},type:"hybrid",languageCompatibility:"parallel_bilingual",defaultDurationSec:45,supportsAudienceVoting:true,minPlayers:2,maxPlayers:4 },
+} as const;
+
+function itemFor(state: ChallengeState) { return state.items[state.index % Math.max(1, state.items.length)] ?? { prompt:{en:"Ready?",el:"Έτοιμοι;"} }; }
+function translated(value: {en:string;el:string}|undefined, lang:Language) { return value?.[lang] ?? ""; }
+function normalize(v: unknown) { return String(v ?? "").normalize("NFKC").trim().toLocaleLowerCase(); }
+function initial(gameId: string): ChallengeState { return { gameId,startedAt:null,expired:false,index:0,revealed:false,selectedIds:[],revealedLetters:[],claimedBoxIds:[],responses:{},adjudication:{},items:gameContent[gameId] ?? [] }; }
+function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
+  const meta = metadata[gameId];
+  return {
+    id:gameId,...meta,
+    createInitialState:()=>initial(gameId),
+    onStart:(state,context)=>{
+      const config=context.config as {items?:SampleItem[]}|undefined;
+      const supplied=config?.items?.filter(x=>x && x.prompt && x.prompt.en && x.prompt.el);
+      return { ...initial(gameId),items:supplied?.length?supplied:gameContent[gameId]??[],startedAt:context.now };
+    },
+    onPlayerInput:(state,participantId,input,context)=>{
+      const value=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown;letter?:unknown;boxId?:unknown})?.answer??(input as {choice?:unknown})?.choice??(input as {letter?:unknown})?.letter??(input as {boxId?:unknown})?.boxId??"");
+      const responses={...state.responses,[participantId]:{value:value.slice(0,250),submittedAt:context.now}};
+      if(gameId==="mystery-gifts") return {...state,responses,selectedBoxId:value};
+      if(gameId==="spin-and-solve" && value) return {...state,responses,revealedLetters:[...new Set([...state.revealedLetters,value.toLocaleUpperCase().slice(0,1)])]};
+      return {...state,responses};
+    },
+    onTimerExpire:state=>({...state,expired:true}),
+    onHostAction:(state,action,context)=>{
+      const payload=(action.payload??{}) as {participantIds?:string[];participantId?:string;letter?:string;boxId?:string;correct?:boolean};
+      if(action.type==="selection-confirmed") return {...state,selectedIds:payload.participantIds??[],startedAt:context.now};
+      if(action.type==="next-prompt"||action.type==="next-image"||action.type==="next-stage") return {...state,index:(state.index+1)%Math.max(1,state.items.length),revealed:false,selectedBoxId:undefined,responses:{},adjudication:{},revealedLetters:[],startedAt:context.now,expired:false};
+      if(action.type==="reveal-box"&&payload.boxId) return {...state,index:Math.max(0,Number(payload.boxId)-1)%Math.max(1,state.items.length),revealed:true,claimedBoxIds:[...new Set([...state.claimedBoxIds,payload.boxId])]};
+      if(action.type==="reveal") return {...state,revealed:true};
+      if(action.type==="letter"&&payload.letter) return {...state,revealedLetters:[...new Set([...state.revealedLetters,payload.letter.toLocaleUpperCase()])]};
+      if(action.type==="adjudicate"&&payload.participantId) return {...state,adjudication:{...state.adjudication,[payload.participantId]:payload.correct?"CORRECT":"INCORRECT"}};
+      if(action.type==="correct-word"&&state.selectedIds[0]) return {...state,adjudication:{...state.adjudication,[state.selectedIds[0]]:"CORRECT"}};
+      return state;
+    },
+    isSolved:state=>{
+      // Gifts have no right answer; the host moves on after each reveal.
+      if(gameId==="mystery-gifts") return false;
+      if(Object.values(state.adjudication).includes("CORRECT")) return true;
+      const item=itemFor(state);
+      if(gameId==="spin-and-solve"&&item.word){
+        const solved=(word:string)=>[...word].every(c=>c===" "||state.revealedLetters.includes(c.toLocaleUpperCase()));
+        return solved(item.word.en)||solved(item.word.el);
+      }
+      const answer=item.answer;
+      return !!answer&&Object.values(state.responses).some(r=>[answer.en,answer.el].some(x=>normalize(x)===normalize(r.value)));
+    },
+    scorePlayerInput:(state,participantId,input,context)=>{
+      const answer=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown})?.answer??(input as {choice?:unknown})?.choice??"");
+      const item=itemFor(state);
+      let correct=!!item.answer && [item.answer.en,item.answer.el].some(x=>normalize(x)===normalize(answer));
+      if(gameId==="spin-and-solve"&&item.word){
+        // The letter that completes the phrase wins it.
+        const complete=(letters:string[])=>[item.word!.en,item.word!.el].some(word=>[...word].every(c=>c===" "||letters.includes(c.toLocaleUpperCase())));
+        const letter=answer.trim().toLocaleUpperCase().slice(0,1);
+        correct=!!letter&&!complete(state.revealedLetters)&&complete([...state.revealedLetters,letter]);
+      }
+      if(!correct) return {employeePoints:0,audiencePoints:0};
+      const person=context.players.find(p=>p.id===participantId);
+      if(gameId==="comeback-challenge") {
+        const alreadyCorrect=Object.entries(state.responses).some(([id,response])=>id!==participantId && [item.answer?.en,item.answer?.el].some(x=>normalize(x)===normalize(response.value)));
+        return {employeePoints:0,audiencePoints:0,reinstate:!alreadyCorrect && person?.competitionStatus==="ELIMINATED"};
+      }
+      const selected=state.selectedIds.includes(participantId);
+      // Same reward as the host's "Correct +100", given the moment the answer lands.
+      if(gameId==="picture-duel"||gameId==="who-is-it"||gameId==="spin-and-solve")
+        return person?.category==="EMPLOYEE"&&selected?{employeePoints:100,audiencePoints:0}:{employeePoints:0,audiencePoints:10};
+      if(gameId!=="fastest-finger"&&gameId!=="grand-final") return {employeePoints:0,audiencePoints:0};
+      const elapsed=Math.max(0,context.now-(state.startedAt??context.now));
+      const speed=Math.max(10,Math.round(100*(1-Math.min(1,elapsed/(meta.defaultDurationSec*1000))*.7)));
+      return person?.category==="EMPLOYEE"&&selected?{employeePoints:speed,audiencePoints:0}:{employeePoints:0,audiencePoints:10};
+    },
+    getPublicState:state=>{
+      const item=itemFor(state);
+      const boxes=state.gameId==="mystery-gifts"?state.items.map((_,i)=>({id:String(i+1),label:["🎄","🎁","⭐","🔔","❄️"][i%5]+` ${i+1}`,claimed:state.claimedBoxIds.includes(String(i+1)),selected:state.selectedBoxId===String(i+1)})):undefined;
+      let puzzle: string|undefined;
+      if(state.gameId==="spin-and-solve"&&item.word){const mask=(word:string)=>[...word].map(c=>c===" "?" ":state.revealedLetters.includes(c.toLocaleUpperCase())?c:"_" ).join(" ");puzzle=`${mask(item.word.en)} / ${mask(item.word.el)}`;}
+      const publicReveal=state.revealed?(state.gameId==="mystery-gifts"?translated(item.reward,"en"):translated(item.answer,"en")||translated(item.word,"en")):undefined;
+      return {
+        gameId:state.gameId,category:translated(item.category,"en"),
+        prompt:translated(item.prompt,"en"),promptEl:translated(item.prompt,"el"),options:item.options?.en,optionsEl:item.options?.el,
+        image:item.image,hint:item.hint?.en,hintEl:item.hint?.el,puzzle,puzzleCategory:translated(item.category,"en"),
+        stage:translated(item.category,"en"),round:state.index+1,
+        boxes,reveal:publicReveal,
+        promptIndex:state.index,finalistIds:state.selectedIds,
+      };
+    },
+    getHostPrivateState:state=>state,
+    getPlayerState:(state,participantId,language)=>{
+      const item=itemFor(state),secret=gameId==="describe-the-word"&&state.selectedIds[0]===participantId;
+      return {
+        gameId:state.gameId,category:translated(item.category,language),prompt:translated(item.prompt,language),
+        options:item.options?.[language],image:item.image,hint:translated(item.hint,language),
+        puzzle:state.gameId==="spin-and-solve"&&item.word?[...item.word[language]].map(c=>c===" "?" ":state.revealedLetters.includes(c.toLocaleUpperCase())?c:"_").join(" "):undefined,
+        puzzleCategory:translated(item.category,language),stage:translated(item.category,language),round:state.index+1,
+        boxes:state.gameId==="mystery-gifts"?state.items.map((_,i)=>({id:String(i+1),label:["🎄","🎁","⭐","🔔","❄️"][i%5]+` ${i+1}`,claimed:state.claimedBoxIds.includes(String(i+1)),selected:state.selectedBoxId===String(i+1)})):undefined,
+        reveal:state.gameId==="mystery-gifts"&&state.revealed?translated(item.reward,language):undefined,
+        secretWord:secret?translated(item.word,language):undefined,taboo:secret?item.taboo?.[language]:undefined,
+        submitted:participantId in state.responses,promptIndex:state.index,finalistIds:state.selectedIds,
+      };
+    },
+  };
+}
+
+export const gameModules: GameModule<ChallengeState>[] = (Object.keys(metadata) as Array<keyof typeof metadata>).map(makeModule);

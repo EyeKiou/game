@@ -1,0 +1,45 @@
+import type { GameModuleMetadata, Language, Participant, PlayerModuleView, PublicModuleView } from "@gameon/types";
+
+export interface GameAction {
+  type: string;
+  payload?: unknown;
+}
+
+export interface GameContext {
+  roomCode: string;
+  now: number;
+  players: readonly Participant[];
+  config: unknown;
+}
+
+/** Modules are pure: the engine owns timers, persistence, authorization, and broadcasts. */
+export interface GameModule<TState = unknown> extends GameModuleMetadata {
+  createInitialState(): TState;
+  onStart(state: TState, context: GameContext): TState;
+  onPlayerInput(
+    state: TState,
+    participantId: string,
+    input: unknown,
+    context: GameContext,
+  ): TState;
+  onTimerExpire(state: TState, context: GameContext): TState;
+  onHostAction(state: TState, action: GameAction, context: GameContext): TState;
+  /** True once the current prompt has been answered correctly; the engine then moves on to the next one. */
+  isSolved?(state: TState): boolean;
+  scorePlayerInput?(state: TState, participantId: string, input: unknown, context: GameContext): { employeePoints: number; audiencePoints: number; reinstate?: boolean };
+  getPublicState(state: TState, language?: Language): PublicModuleView;
+  getHostPrivateState(state: TState): unknown;
+  getPlayerState(
+    state: TState,
+    participantId: string,
+    language: Language,
+  ): PlayerModuleView;
+}
+
+export interface GameDefinition<TConfig = unknown, TState = unknown> {
+  metadata: GameModuleMetadata;
+  validateConfig(input: unknown): TConfig;
+  createInitialState(config: TConfig): TState;
+  transition(state: TState, action: GameAction): TState;
+  module?: GameModule<TState>;
+}

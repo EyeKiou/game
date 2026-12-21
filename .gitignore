@@ -9,3 +9,5 @@ coverage
 .turbo
 playwright-report
 test-results
+apps/api/data
+*.tsbuildinfo
