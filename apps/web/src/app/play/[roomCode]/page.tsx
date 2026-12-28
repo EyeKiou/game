@@ -149,7 +149,9 @@ export default function PlayPage({
               selfId={participant?.id}
               game={game}
               t={t}
-              onVote={(choice) => send("audience-vote", { choice })}
+              onVote={async (choice) =>
+                (await send("audience-vote", { choice })) === "accepted"
+              }
             />
           )}
           <p className="text-center text-sm text-muted">

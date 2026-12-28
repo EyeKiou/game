@@ -1,5 +1,6 @@
 import type {
   GameModuleMetadata,
+  GamePublicState,
   GameState,
   SelectionMode,
 } from "@gameon/types";
@@ -17,6 +18,13 @@ export const stateLabels: Record<GameState, { en: string; el: string }> = {
   LEADERBOARD: { en: "Leaderboard", el: "Κατάταξη" },
   FINAL_PODIUM: { en: "Final podium", el: "Τελικό βάθρο" },
 };
+
+/** Answered or out of time, with the next question on its way. The clock is stopped, not paused. */
+export const isQuestionClosed = ({
+  state,
+  timer,
+}: Pick<GamePublicState, "state" | "timer">) =>
+  state === "ROUND_ACTIVE" && !timer.endsAt && !timer.paused;
 
 /** "2 players", "1 to 12 players" or, when there is no practical limit, "Everyone". */
 export function playerRange({ minPlayers, maxPlayers }: GameModuleMetadata) {

@@ -8,8 +8,9 @@ import { PictureClue } from "@/components/games/PictureClue";
 import { WordPuzzleBoard } from "@/components/games/WordPuzzleBoard";
 import { Card, ErrorText, Notice } from "@/components/ui";
 import { useSecondsLeft } from "@/hooks/useSecondsLeft";
+import type { SendResult } from "@/hooks/usePlayerRoom";
 import { cx } from "@/lib/cx";
-import { isRoomGame, stateLabels } from "@/lib/games";
+import { isQuestionClosed, isRoomGame, stateLabels } from "@/lib/games";
 import { copy, Lang } from "@/lib/i18n";
 import type { GamePlayerState } from "@gameon/types";
 import { AnswerForm } from "./AnswerForm";
@@ -19,7 +20,7 @@ type Props = {
   game: GamePlayerState;
   participantId: string;
   lang: Lang;
-  onAnswer: (input: unknown) => Promise<boolean>;
+  onAnswer: (input: unknown) => Promise<SendResult>;
 };
 
 /** The current game on a phone. Mount it with a key per prompt so each one starts clean. */
@@ -89,16 +90,18 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
   const t = copy[lang];
   const view = game.moduleState;
   const [choice, setChoice] = useState("");
-  const [sent, setSent] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const locked = sent || !!view.submitted;
+  const [status, setStatus] = useState<"idle" | "sent" | "refused" | "failed">(
+    "idle",
+  );
+  const locked = status === "sent" || !!view.submitted;
+  // Someone else was first or time ran out, so this phone cannot answer any more.
+  const tooLate = !locked && (status === "refused" || isQuestionClosed(game));
+  const failed = !locked && !tooLate && status === "failed";
 
   async function send(input: unknown) {
-    setSent(true);
-    setFailed(false);
-    if (await onAnswer(input)) return;
-    setSent(false);
-    setFailed(true);
+    setStatus("sent");
+    const result = await onAnswer(input);
+    if (result !== "accepted") setStatus(result);
   }
 
   if (view.outIds?.includes(participantId))
@@ -130,9 +133,10 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
         {!chosen && <Notice>{t.giftWait}</Notice>}
         <MysteryCurtainGrid
           boxes={view.boxes}
-          disabled={!chosen || locked}
+          disabled={!chosen || locked || tooLate}
           onSelect={(boxId) => void send({ boxId })}
         />
+        {chosen && tooLate && <Notice>{t.tooLate}</Notice>}
         {failed && <ErrorText>{t.sendFailed}</ErrorText>}
       </>
     );
@@ -145,14 +149,15 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
           options={view.options}
           images={view.optionImages}
           chosen={locked ? choice : undefined}
-          disabled={locked}
+          disabled={locked || tooLate}
           onChoose={(answer) => {
             setChoice(answer);
             void send({ answer });
           }}
         />
       ) : (
-        !locked && (
+        !locked &&
+        !tooLate && (
           <>
             {spelling && <p className="text-sm text-muted">{t.oneLetter}</p>}
             <AnswerForm
@@ -166,6 +171,7 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
         )
       )}
       {locked && <LockedIn title={t.sent} hint={t.watchTv} />}
+      {tooLate && <Notice>{t.tooLate}</Notice>}
       {failed && <ErrorText>{t.sendFailed}</ErrorText>}
     </>
   );

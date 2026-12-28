@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { SampleItem } from "../../../../packages/game-modules/src";
 import { AccountsService } from "../accounts/accounts.service";
 import { EventsService } from "../events/events.service";
 import { GamesService } from "../games/games.service";
@@ -133,6 +134,37 @@ test("sixty answers at once are each counted once", async () => {
   expect(again.every((r) => r.status === "rejected")).toBe(true);
   const game = await b.rooms.read(code, () => b.games.hostState(code, token));
   expect(Object.keys(game.privateState.submissions as object)).toHaveLength(60);
+});
+
+test("of two correct answers at once only the first scores, then the next question opens", async () => {
+  const [a, b] = [boot(), boot()];
+  const { code, token, people } = await round(a, 2);
+  const [first, second] = people as [string, string];
+  const { items, index } = (await a.rooms.read(code, () => a.games.hostState(code, token)))
+    .privateState.module as { items: SampleItem[]; index: number };
+  const send = (app: App, id: string) =>
+    app.rooms.write(code, () => app.games.playerInput(code, id, items[index]!.answer!.en));
+  const sent = await Promise.allSettled([send(a, first), send(b, second)]);
+  expect(sent.map((s) => s.status).sort()).toEqual(["fulfilled", "rejected"]);
+
+  const late = sent[0]!.status === "rejected" ? first : second;
+  const phone = await b.rooms.read(code, () => b.games.playerState(code, late)!);
+  expect(phone.moduleState.submitted).toBe(false);
+  // This is how a phone tells a closed question from an answer that got lost.
+  expect(phone).toMatchObject({
+    state: "ROUND_ACTIVE",
+    timer: { endsAt: null, paused: false },
+  });
+  const scored = (await lobby(b, code)).participants.filter(
+    (p) => p.employeeScore + p.audienceScore > 0,
+  );
+  expect(scored.map((p) => p.id)).toEqual([late === first ? second : first]);
+
+  // The pause is over: everyone gets the next question and may answer again.
+  await runOut(code);
+  const next = await b.rooms.read(code, () => b.games.playerState(code, late)!);
+  expect(next.moduleState).toMatchObject({ promptIndex: index + 1, submitted: false });
+  expect(next.timer.endsAt).not.toBeNull();
 });
 
 test("a round ends once, whoever asks first", async () => {

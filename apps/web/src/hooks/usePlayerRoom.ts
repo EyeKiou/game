@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { API, request } from "@/lib/api";
+import { API, ApiError, request } from "@/lib/api";
 import { watchRoom } from "@/lib/live";
 import { playerSession } from "@/lib/session";
 import type {
@@ -15,6 +15,9 @@ export type ProfileChanges = Pick<
   /** Left out when unchanged, null to remove the selfie. */
   photoData?: string | null;
 };
+
+/** `refused` means it arrived but no longer counts, so sending it again is no use. */
+export type SendResult = "accepted" | "refused" | "failed";
 
 /** How often a phone says it is still here. The server waits 45 seconds before it counts as gone. */
 const HERE_MS = 20_000;
@@ -93,18 +96,24 @@ export function usePlayerRoom(code: string) {
     };
   }, [code]);
 
-  /** Resolves to false if the server refused or could not be reached. */
-  async function send(path: "player-input" | "audience-vote", body: unknown) {
+  async function send(
+    path: "player-input" | "audience-vote",
+    body: unknown,
+  ): Promise<SendResult> {
     try {
       await request(`/games/${code}/${path}`, {
         method: "POST",
         headers: { "x-session-token": playerSession.token(code) ?? "" },
         body: JSON.stringify(body),
       });
+      return "accepted";
+    } catch (error) {
+      return error instanceof ApiError && error.status === 400
+        ? "refused"
+        : "failed";
+    } finally {
+      // Also after a failure: the answer may have arrived, or the question closed.
       refresh.current();
-      return true;
-    } catch {
-      return false;
     }
   }
 
