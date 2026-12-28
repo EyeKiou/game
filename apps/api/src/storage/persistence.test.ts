@@ -1,5 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AccountsService } from "../accounts/accounts.service";
 import { EventsService } from "../events/events.service";
 import { GamesService } from "../games/games.service";
@@ -155,6 +155,15 @@ test("a round ends once, whoever asks first", async () => {
   const { game } = await look(apps[1]!);
   expect(game.moduleState.promptIndex).toBe(1);
   expect(game.timer.endsAt).not.toBeNull();
+});
+
+test("phones asking together when a round ends share one change", async () => {
+  const app = boot();
+  const { code } = await round(app, 3);
+  await runOut(code);
+  const write = vi.spyOn(app.rooms, "write");
+  await Promise.all(Array.from({ length: 20 }, () => lobby(app, code)));
+  expect(write).toHaveBeenCalledTimes(1);
 });
 
 test("a refused action changes nothing", async () => {

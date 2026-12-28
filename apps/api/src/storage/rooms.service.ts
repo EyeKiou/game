@@ -57,6 +57,7 @@ export class RoomsService {
   private readonly copies = new Map<string, Copy>();
   private readonly reading = new Map<string, Promise<Copy>>();
   private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly ending = new Map<string, Promise<void>>();
   private hasRealtime?: Promise<boolean>;
   private timers = {
     dueAt: (_scope: RoomScope): number | null => null,
@@ -93,7 +94,7 @@ export class RoomsService {
     )
       copy = await this.refresh(code, known);
     if (this.isDue(copy.scope)) {
-      await this.write(code, () => undefined);
+      await this.runTimers(code);
       copy = this.copies.get(code) ?? (await this.refresh(code, known));
     }
     return this.current.run(copy.scope, async () => work());
@@ -194,6 +195,17 @@ export class RoomsService {
     return result;
   }
 
+  /** Every screen asks when a round ends. One change is enough for all of them. */
+  private runTimers(code: string) {
+    let running = this.ending.get(code);
+    if (!running) {
+      running = this.write(code, () => undefined).finally(() =>
+        this.ending.delete(code),
+      );
+      this.ending.set(code, running);
+    }
+    return running;
+  }
   /** Requests arriving together share one query. */
   private async refresh(code: string, known: number): Promise<Copy> {
     if (!validCode(code)) throw new NotFoundException("Room not found");
