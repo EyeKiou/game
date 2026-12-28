@@ -57,6 +57,14 @@ Game endpoints use the `/api/games` prefix. `GET /api/games/catalog` lists the m
 9. Open an audience poll, vote from phones, verify results are hidden until reveal, and check the revealed results on the TV and phones.
 10. Run `pnpm lint`, `pnpm typecheck`, and `pnpm build` for compile verification.
 
+## Production settings
+
+Set these on the API host:
+
+- `NODE_ENV=production` turns on the two settings below.
+- `WEB_URL` is the web app's address, such as `https://gameon.example`. Separate several with commas. Browsers on other sites cannot call the API, and it does not start without this.
+- `TRUST_PROXY_HOPS` is the number of proxies in front of the API, 1 by default. The login limit needs it to tell visitors apart. Use 0 when the API is reached directly.
+
 ## Storage
 
 Host accounts, rooms, game state, player sessions, and compressed images are saved in PostgreSQL, at the `DATABASE_URL` in the root `.env`. Rooms are written about 0.3 seconds after each change and reopen after an API restart. If the database is briefly away, the show goes on from memory and saving is retried every 5 seconds. Back the database up and keep it private: it holds selfies and room tokens.

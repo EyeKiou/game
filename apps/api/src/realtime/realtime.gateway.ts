@@ -12,11 +12,12 @@ import type {
   GamePublicState,
   LobbySnapshot,
 } from "@gameon/types";
+import { corsOrigin } from "../deployment";
 import { EventsService } from "../events/events.service";
 
 @WebSocketGateway({
   cors: {
-    origin: true,
+    origin: corsOrigin,
     credentials: false,
   },
   transports: ["websocket", "polling"],
