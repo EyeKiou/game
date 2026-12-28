@@ -1,6 +1,7 @@
 export const API =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
-export const SOCKET = API.replace(/\/api\/?$/, "");
+  process.env.NEXT_PUBLIC_API_URL || "/api";
+/** Where picture links that start with /api/ live. Empty when the site serves the API itself. */
+export const ORIGIN = API.replace(/\/api\/?$/, "");
 export class ApiError extends Error {
   constructor(
     message: string,

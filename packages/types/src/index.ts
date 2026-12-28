@@ -169,12 +169,23 @@ export interface GameHostState extends GamePublicState {
   results: RoundResult[];
   audienceVotes: Array<{ participantId: string; choice: string }>;
 }
-export interface LobbyEvents {
-  "lobby:snapshot": PublicLobbySnapshot;
-  "lobby:host-snapshot": LobbySnapshot;
-  "lobby:participant-updated": Participant;
-  "participant:profile": Participant;
-  "game:public-state": GamePublicState;
-  "game:player-state": GamePlayerState;
-  "game:host-state": GameHostState;
+/** What each kind of screen gets from `/live/:code/...`. */
+interface Live {
+  /** Goes up with every change to the room. */
+  version: number;
+  /** Milliseconds until the room changes by itself, or null. */
+  dueInMs: number | null;
+}
+export interface TvLive extends Live {
+  snapshot: PublicLobbySnapshot;
+  game: GamePublicState;
+}
+export interface HostLive extends Live {
+  snapshot: LobbySnapshot;
+  game: GameHostState;
+}
+export interface PlayerLive extends Live {
+  title: string;
+  participant: Participant;
+  game: GamePlayerState | null;
 }

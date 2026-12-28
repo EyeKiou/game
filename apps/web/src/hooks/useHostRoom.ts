@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { io, Socket } from "socket.io-client";
-import { errorMessage, request, SOCKET } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorMessage, request } from "@/lib/api";
 import { roomToken } from "@/lib/account";
+import { watchRoom } from "@/lib/live";
 import { accountSession } from "@/lib/session";
 import type {
   GameHostState,
   GameModuleMetadata,
+  HostLive,
   LobbySnapshot,
 } from "@gameon/types";
 
@@ -29,8 +30,10 @@ export function useHostRoom(code: string) {
   const [catalog, setCatalog] = useState<GameModuleMetadata[]>([]);
   const [error, setError] = useState("");
 
+  const refresh = useRef(() => {});
+
   useEffect(() => {
-    let socket: Socket | undefined;
+    let room: ReturnType<typeof watchRoom> | undefined;
     let active = true;
     async function connect() {
       try {
@@ -38,31 +41,31 @@ export function useHostRoom(code: string) {
         if (!active) return;
         if (!saved) return setError(lockedMessage());
         const headers = { "x-host-token": saved };
-        const loadGame = () =>
-          request<GameHostState>(`/games/${code}/host`, { headers });
-        const [room, engine, games] = await Promise.all([
-          request<LobbySnapshot>(`/events/${code}/host`, { headers }),
-          loadGame(),
-          request<GameModuleMetadata[]>(`/games/${code}/catalog`, { headers }),
-        ]);
+        const games = await request<GameModuleMetadata[]>(
+          `/games/${code}/catalog`,
+          { headers },
+        );
         if (!active) return;
         setToken(saved);
-        setSnapshot(room);
-        setGame(engine);
         setCatalog(games);
-        socket = io(SOCKET, {
-          transports: ["websocket", "polling"],
-          auth: { roomCode: code, role: "host", token: saved },
+        let online = true;
+        room = watchRoom<HostLive>({
+          code,
+          role: "host",
+          headers,
+          onUpdate(update) {
+            setSnapshot(update.snapshot);
+            setGame(update.game);
+          },
+          onOnline(now) {
+            // Only on a change, so a message about a refused action stays readable.
+            if (now === online) return;
+            online = now;
+            setError(now ? "" : "Live connection lost. Trying to reconnect…");
+          },
+          onRefused: (e) => setError(errorMessage(e, "Room unavailable")),
         });
-        socket.on("lobby:host-snapshot", setSnapshot);
-        socket.on("game:host-state", setGame);
-        socket.on("connect", () => {
-          setError("");
-          void loadGame().then(setGame, () => undefined);
-        });
-        socket.on("connect_error", () =>
-          setError("Live connection lost. Trying to reconnect…"),
-        );
+        refresh.current = room.refresh;
       } catch (e) {
         if (active) setError(errorMessage(e, "Room unavailable"));
       }
@@ -70,7 +73,7 @@ export function useHostRoom(code: string) {
     void connect();
     return () => {
       active = false;
-      socket?.disconnect();
+      room?.stop();
     };
   }, [code]);
 
@@ -82,6 +85,7 @@ export function useHostRoom(code: string) {
           headers: { "x-host-token": token },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
+        refresh.current();
         setError("");
         return true;
       } catch (e) {

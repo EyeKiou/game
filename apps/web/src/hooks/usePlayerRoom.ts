@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
-import { io, Socket } from "socket.io-client";
-import { request, SOCKET } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { API, request } from "@/lib/api";
+import { watchRoom } from "@/lib/live";
 import { playerSession } from "@/lib/session";
 import type {
   GamePlayerState,
   Participant,
-  ParticipantStatus,
-  PublicLobbySnapshot,
+  PlayerLive,
 } from "@gameon/types";
 
 export type ProfileChanges = Pick<
@@ -17,6 +16,9 @@ export type ProfileChanges = Pick<
   photoData?: string | null;
 };
 
+/** How often a phone says it is still here. The server waits 45 seconds before it counts as gone. */
+const HERE_MS = 20_000;
+
 /** Live state for one phone. `joined` is null until the saved session has been checked. */
 export function usePlayerRoom(code: string) {
   const [joined, setJoined] = useState<boolean | null>(null);
@@ -25,57 +27,69 @@ export function usePlayerRoom(code: string) {
   const [game, setGame] = useState<GamePlayerState | null>(null);
   const [live, setLive] = useState(false);
 
+  const refresh = useRef(() => {});
+
   useEffect(() => {
     const token = playerSession.token(code);
     setJoined(!!token);
     if (!token) return;
-    let socket: Socket | undefined;
-    let active = true;
     const headers = { "x-session-token": token };
-    const loadGame = () =>
-      request<GamePlayerState>(`/games/${code}/player`, { headers });
-    const update = (profile: Participant) => {
-      setParticipant(profile);
-      playerSession.save(code, profile);
+    const saved = playerSession.profile(code);
+    if (saved) setParticipant(saved);
+
+    const reconnect = () =>
+      request(`/events/${code}/reconnect`, {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      });
+    const sayHere = async () => {
+      if (document.visibilityState !== "visible") return;
+      const { connected } = await request<{ connected: boolean }>(
+        `/events/${code}/here`,
+        { headers },
+      );
+      if (!connected) await reconnect();
     };
-    async function connect() {
-      const saved = playerSession.profile(code);
-      if (saved) setParticipant(saved);
-      try {
-        const [session, room, state] = await Promise.all([
-          request<{ participant: Participant }>(`/events/${code}/reconnect`, {
-            method: "POST",
-            body: JSON.stringify({ token }),
-          }),
-          request<PublicLobbySnapshot>(`/events/${code}`),
-          loadGame(),
-        ]);
-        if (!active) return;
-        update(session.participant);
-        setEventTitle(room.title);
-        setGame(state);
-        socket = io(SOCKET, {
-          transports: ["websocket", "polling"],
-          auth: { roomCode: code, role: "player", token },
-        });
-        socket.on("connect", () => {
-          setLive(true);
-          void loadGame().then(setGame, () => undefined);
-        });
-        socket.on("disconnect", () => setLive(false));
-        socket.on("participant:profile", update);
-        socket.on("participant:status", (status: ParticipantStatus) =>
-          setParticipant((profile) => profile && { ...profile, status }),
-        );
-        socket.on("game:player-state", setGame);
-      } catch {
-        if (active) setLive(false);
-      }
-    }
-    void connect();
+    const quietly = (work: () => Promise<unknown>) => () =>
+      void work().catch(() => undefined);
+    const here = quietly(sayHere);
+    const arrive = quietly(reconnect);
+    const leave = () =>
+      void fetch(`${API}/events/${code}/leave`, {
+        method: "POST",
+        headers,
+        keepalive: true,
+      }).catch(() => undefined);
+    // Coming back with the browser's back button brings the old page to life again.
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) arrive();
+    };
+
+    arrive();
+    const heartbeat = window.setInterval(here, HERE_MS);
+    document.addEventListener("visibilitychange", here);
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", shown);
+    const room = watchRoom<PlayerLive>({
+      code,
+      role: "player",
+      headers,
+      onUpdate(update) {
+        setEventTitle(update.title);
+        setGame(update.game);
+        setParticipant(update.participant);
+        playerSession.save(code, update.participant);
+      },
+      onOnline: setLive,
+      onRefused: () => setLive(false),
+    });
+    refresh.current = room.refresh;
     return () => {
-      active = false;
-      socket?.disconnect();
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", here);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", shown);
+      room.stop();
     };
   }, [code]);
 
@@ -87,6 +101,7 @@ export function usePlayerRoom(code: string) {
         headers: { "x-session-token": playerSession.token(code) ?? "" },
         body: JSON.stringify(body),
       });
+      refresh.current();
       return true;
     } catch {
       return false;

@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
-import { io, Socket } from "socket.io-client";
-import { errorMessage, request, SOCKET } from "@/lib/api";
-import type { GamePublicState, PublicLobbySnapshot } from "@gameon/types";
+import { errorMessage } from "@/lib/api";
+import { watchRoom } from "@/lib/live";
+import type {
+  GamePublicState,
+  PublicLobbySnapshot,
+  TvLive,
+} from "@gameon/types";
 
 export function useTvRoom(code: string) {
   const [snapshot, setSnapshot] = useState<PublicLobbySnapshot | null>(null);
@@ -10,39 +14,17 @@ export function useTvRoom(code: string) {
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
-    let socket: Socket | undefined;
-    let active = true;
-    const loadGame = () => request<GamePublicState>(`/games/${code}/public`);
-    async function connect() {
-      try {
-        const [room, state] = await Promise.all([
-          request<PublicLobbySnapshot>(`/events/${code}`),
-          loadGame(),
-        ]);
-        if (!active) return;
-        setSnapshot(room);
-        setGame(state);
-        socket = io(SOCKET, {
-          transports: ["websocket", "polling"],
-          auth: { roomCode: code, role: "display" },
-        });
-        socket.on("lobby:snapshot", setSnapshot);
-        socket.on("game:public-state", setGame);
-        socket.on("connect", () => {
-          setOffline(false);
-          void loadGame().then(setGame, () => undefined);
-        });
-        socket.on("connect_error", () => setOffline(true));
-        socket.on("disconnect", () => setOffline(true));
-      } catch (e) {
-        if (active) setError(errorMessage(e, "Room unavailable"));
-      }
-    }
-    void connect();
-    return () => {
-      active = false;
-      socket?.disconnect();
-    };
+    const room = watchRoom<TvLive>({
+      code,
+      role: "tv",
+      onUpdate(update) {
+        setSnapshot(update.snapshot);
+        setGame(update.game);
+      },
+      onOnline: (online) => setOffline(!online),
+      onRefused: (e) => setError(errorMessage(e, "Room unavailable")),
+    });
+    return room.stop;
   }, [code]);
 
   return { snapshot, game, error, offline };

@@ -22,7 +22,7 @@ import {
 } from "../../../../packages/game-modules/src";
 import { gameContent, type SampleItem } from "../../../../packages/game-modules/src";
 import { EventsService } from "../events/events.service";
-import { RealtimeGateway } from "../realtime/realtime.gateway";
+import { type RoomScope, RoomsService } from "../storage/rooms.service";
 import { StorageService } from "../storage/storage.service";
 import { applyLook, type GameLook, parseLook } from "./gameLooks";
 import { decodeImage, imageKey, imagePath, isImageId, validImage } from "./questionImages";
@@ -41,7 +41,7 @@ type Prize = {
   bonusPoints: number;
   awardedTo?: string;
 };
-type EngineRoom = {
+export type EngineRoom = {
   state: GameState;
   queue: QueuedGame[];
   currentGame: QueuedGame | null;
@@ -78,27 +78,19 @@ type EngineRoom = {
   }>;
 };
 const modules = gameModules;
+const initialised = new WeakSet<object>();
 
 @Injectable()
 export class GamesService {
-  private readonly rooms = new Map<string, EngineRoom>();
   constructor(
     private readonly events: EventsService,
-    private readonly realtime: RealtimeGateway,
+    private readonly rooms: RoomsService,
     private readonly storage: StorageService,
   ) {
-    // Options added after a room was saved start at their default.
-    events.whenOpened((code, game) =>
-      this.rooms.set(code, { ...this.initial(), ...game }),
-    );
-    const timer = setInterval(() => this.tick(), 1000);
-    timer.unref();
-  }
-  initialize(code: string) {
-    this.rooms.set(code, this.initial());
-  }
-  remove(code: string) {
-    this.rooms.delete(code);
+    rooms.useTimers({
+      dueAt: (scope) => this.dueAt(scope),
+      run: (code) => this.tick(code),
+    });
   }
   catalog() {
     return modules.map((module) => this.metadata(module));
@@ -150,7 +142,7 @@ export class GamesService {
     const image = validImage(data);
     if (!image) throw new BadRequestException("Picture must be a PNG, JPEG or WebP under 375 KB");
     const id = randomUUID();
-    this.storage.savePhoto(room.roomCode, imageKey(id), image);
+    this.rooms.scope(code).photos.set(imageKey(id), image);
     return { url: imagePath(room.roomCode, id) };
   }
   async image(code: string, id: string) {
@@ -168,9 +160,6 @@ export class GamesService {
   }
   playerState(code: string, participantId: string) {
     return this.playerStates(code).find((p) => p.id === participantId)?.state;
-  }
-  refresh(code: string) {
-    return this.changed(code);
   }
   hostAction(code: string, token: string, type: string, payload: unknown) {
     this.events.authorize(code, token);
@@ -221,6 +210,7 @@ export class GamesService {
       if (p) this.events.updateCompetitionParticipant(code, p.id, { audienceScore: p.audienceScore + 1 });
     }
     this.changed(code);
+    this.rooms.scope(code).screensOnly = true;
     return { accepted: true };
   }
   enqueue(code: string, token: string, gameId: string) {
@@ -708,6 +698,9 @@ export class GamesService {
     };
     this.checkSolved(code, r);
     this.changed(code);
+    // Other phones look the same until the question is solved or a gift is taken.
+    this.rooms.scope(code).screensOnly =
+      !r.advance && r.currentGame?.id !== "mystery-gifts";
     return { accepted: true };
   }
   private initial(): EngineRoom {
@@ -737,9 +730,11 @@ export class GamesService {
     };
   }
   private room(code: string) {
-    const r = this.rooms.get(code.toUpperCase());
-    if (!r) throw new NotFoundException("Room not found");
-    return r;
+    const { game } = this.rooms.scope(code);
+    // Options added after a room was saved start at their default.
+    if (!initialised.has(game)) Object.assign(game, { ...this.initial(), ...game });
+    initialised.add(game);
+    return game as EngineRoom;
   }
   private fairOrder(people: Participant[]) {
     return [...people].sort(
@@ -929,22 +924,18 @@ export class GamesService {
   }
   private static readonly MAX_RESULTS = 200;
   private static readonly ADVANCE_DELAY_MS = 3000;
-  private tick() {
-    for (const [code, r] of this.rooms) {
-      if (r.advance && Date.now() >= r.advance.at) {
-        this.advance(code, r);
-        this.changed(code);
-        continue;
-      }
-      if (
-        r.timer.endsAt &&
-        Date.now() >= Date.parse(r.timer.endsAt) &&
-        r.state === "ROUND_ACTIVE"
-      ) {
-        this.expire(code, r);
-        this.changed(code);
-      }
-    }
+  /** When the room next changes by itself: the next prompt, or the end of the round. */
+  private dueAt({ game }: RoomScope) {
+    if (game.advance) return game.advance.at;
+    return game.state === "ROUND_ACTIVE" && game.timer?.endsAt
+      ? Date.parse(game.timer.endsAt)
+      : null;
+  }
+  /** No server is always awake, so whichever request comes first after that moment runs this. */
+  private tick(code: string) {
+    const r = this.room(code);
+    if (r.advance) this.advance(code, r);
+    else this.expire(code, r);
   }
   private publicState(code: string): GamePublicState {
     const r = this.room(code),
@@ -1040,17 +1031,9 @@ export class GamesService {
     for (const choice of Object.values(r.audienceVotes)) counts.set(choice, (counts.get(choice) ?? 0) + 1);
     return [...counts].map(([choice, votes]) => ({ choice, votes })).sort((a,b) => b.votes-a.votes);
   }
-  /** Every change to a room ends here: it is saved, then sent to all screens. */
+  /** Every change to a room ends here: it is saved, and all screens hear about it. */
   private changed(code: string) {
-    const r = this.room(code);
-    this.storage.saveGame(code.toUpperCase(), () => r);
-    const host = this.buildHostState(code);
-    this.realtime.broadcastGame(
-      code,
-      this.publicState(code),
-      host,
-      this.playerStates(code),
-    );
-    return host;
+    this.rooms.scope(code).changed = true;
+    return this.buildHostState(code);
   }
 }

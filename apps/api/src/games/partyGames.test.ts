@@ -1,19 +1,25 @@
 import { expect, test } from "vitest";
 import { gameContent, gameModules } from "../../../../packages/game-modules/src";
 import { EventsService } from "../events/events.service";
-import type { RealtimeGateway } from "../realtime/realtime.gateway";
+import { RoomScope, type RoomsService } from "../storage/rooms.service";
 import type { StorageService } from "../storage/storage.service";
 import { GamesService } from "./games.service";
 
 const ids = ["balloon-burst", "balloon-battle", "cup-balance-battle", "toilet-paper-race", "ping-pong-football", "plate-wind", "waist-pendulum", "shake-the-box", "candy-cane-fishing", "elephant-bowling", "bottle-flip"];
 
-/** The real engine with nothing saved or broadcast. */
+/** The real engine working on one room in memory, with nothing saved. */
 async function show(gameId: string, players: number, mode: "MULTI" | "DUEL" | "TEAMS" = "MULTI") {
-  const storage = new Proxy({}, { get: () => () => undefined }) as StorageService;
-  const events = new EventsService(storage);
-  const games = new GamesService(events, { broadcastGame() {} } as unknown as RealtimeGateway, storage);
-  const { roomCode: code, hostToken: token } = await events.create("Party", "host");
-  games.initialize(code);
+  let timers!: Parameters<RoomsService["useTimers"]>[0];
+  const rooms = { scope: () => scope, useTimers: (t: typeof timers) => (timers = t) } as unknown as RoomsService;
+  const storage = { createRoom: async () => true } as unknown as StorageService;
+  const events = new EventsService(storage, rooms);
+  const games = new GamesService(events, rooms, storage);
+  const { roomCode: code, hostToken: token, id } = await events.create("Party", "host");
+  const scope: RoomScope = new RoomScope(
+    { id, title: "Party", roomCode: code, hostToken: token, state: "LOBBY", qrVisible: true, participants: new Map() },
+    {},
+    0,
+  );
   const people = Array.from({ length: players }, (_, i) => {
     const { id } = events.join(code, { firstName: `P${i}` }).participant;
     events.updateCompetitionParticipant(code, id, { category: "EMPLOYEE", status: "APPROVED" } as never);
@@ -28,15 +34,11 @@ async function show(gameId: string, players: number, mode: "MULTI" | "DUEL" | "T
   const points = (id: string) => state().participantPrivateState.find((p) => p.id === id)!.employeeScore;
   /** Runs the engine clock as if the pending three-second pause were over. */
   const settle = () => {
-    const engine = games as unknown as { rooms: Map<string, { advance: { at: number } | null }>; tick(): void };
-    const room = engine.rooms.get(code)!;
-    if (room.advance) room.advance.at = 0;
-    engine.tick();
+    if (scope.game.advance) timers.run(code);
   };
   const timeUp = () => {
-    const engine = games as unknown as { rooms: Map<string, { timer: { endsAt: string | null } }>; tick(): void };
-    engine.rooms.get(code)!.timer.endsAt = new Date(0).toISOString();
-    engine.tick();
+    expect(timers.dueAt(scope)).toBeGreaterThan(Date.now());
+    timers.run(code);
   };
   return { games, code, token, people, act, state, points, settle, timeUp };
 }

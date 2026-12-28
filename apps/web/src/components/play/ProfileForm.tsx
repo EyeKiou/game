@@ -8,7 +8,7 @@ import {
   Segmented,
 } from "@/components/ui";
 import type { ProfileChanges } from "@/hooks/usePlayerRoom";
-import { errorMessage, SOCKET } from "@/lib/api";
+import { errorMessage, ORIGIN } from "@/lib/api";
 import type { copy, Lang } from "@/lib/i18n";
 import type { Participant } from "@gameon/types";
 import { LookPicker } from "./LookPicker";
@@ -25,7 +25,7 @@ export function ProfileForm({
   onCancel: () => void;
 }) {
   const [savedPhoto] = useState(
-    person.photoUrl ? `${SOCKET}${person.photoUrl}` : "",
+    person.photoUrl ? `${ORIGIN}${person.photoUrl}` : "",
   );
   const [photo, setPhoto] = useState(savedPhoto);
   const [firstName, setFirstName] = useState(person.firstName);

@@ -678,7 +678,7 @@ Implement the improvements incrementally without rebuilding the application.
 
 ## 18. Project Skills (.claude/skills)
 
-Stack: Next.js 15 App Router + React 19 + Tailwind v4 (apps/web), NestJS 11 + Prisma + Socket.IO (apps/api), pnpm + Turbo monorepo.
+Stack: Next.js 15 App Router + React 19 + Tailwind v4 (apps/web), NestJS 11 + Prisma (apps/api), served by the web app on Vercel; live updates through Supabase Realtime, pnpm + Turbo monorepo.
 
 Use these skills for this codebase:
 

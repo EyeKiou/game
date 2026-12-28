@@ -1,114 +1,209 @@
-import { Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
 import { AccountsService } from "../accounts/accounts.service";
 import { EventsService } from "../events/events.service";
 import { GamesService } from "../games/games.service";
-import { RealtimeGateway } from "../realtime/realtime.gateway";
+import { LoginLimitStorage } from "./login-limit.storage";
+import { RoomsService } from "./rooms.service";
 import { StorageService } from "./storage.service";
 
 const login = { email: "host@example.com", password: "correct horse" };
 const photo = "data:image/png;base64,AAAA";
 const db = new PrismaClient();
-let storage: StorageService;
+const servers: StorageService[] = [];
 
-/** A fresh server on the same database. */
+/** One more server on the same database, knowing nothing yet. */
 function boot() {
-  storage = new StorageService();
-  const events = new EventsService(storage);
-  const games = new GamesService(events, new RealtimeGateway(events), storage);
-  return { accounts: new AccountsService(storage), events, games };
+  const storage = new StorageService();
+  servers.push(storage);
+  const rooms = new RoomsService(storage);
+  const events = new EventsService(storage, rooms);
+  const games = new GamesService(events, rooms, storage);
+  return { accounts: new AccountsService(storage), storage, rooms, events, games };
 }
-async function party({ accounts, events, games }: ReturnType<typeof boot>) {
+type App = ReturnType<typeof boot>;
+async function party({ accounts, events }: App) {
   const { token } = await accounts.signup(login);
   const host = await accounts.authenticate(token);
-  const room = await events.create("Party", host.id);
-  games.initialize(room.roomCode);
-  return { token, ...room };
+  return { token, ...(await events.create("Party", host.id)) };
 }
+const join = (app: App, code: string, firstName: string, photoData?: string) =>
+  app.rooms.write(code, () => app.events.join(code, { firstName, photoData }));
+const lobby = (app: App, code: string, known?: number) =>
+  app.rooms.read(code, () => app.events.snapshot(code), known);
+const version = async () => (await db.room.findFirstOrThrow()).version;
+
+/** Fastest Finger with everyone approved, up to the point where answers count. */
+async function round(app: App, players: number) {
+  const { roomCode: code, hostToken: token } = await party(app);
+  const people = await app.rooms.write(code, () =>
+    Array.from({ length: players }, (_, i) => {
+      const joined = app.events.join(code, { firstName: `P${i}` });
+      app.events.moderate(code, token, joined.participant.id, "approve");
+      return joined.participant.id;
+    }),
+  );
+  await app.rooms.write(code, () => {
+    app.games.enqueue(code, token, "fastest-finger");
+    app.games.control(code, token, "start");
+    app.games.select(code, token, {});
+    app.games.select(code, token, { action: "confirm" });
+  });
+  return { code, token, people };
+}
+/** Moves the end of the round, or of the pause after it, into the past. */
+async function runOut(code: string) {
+  const row = await db.room.findUniqueOrThrow({ where: { code } });
+  const game = JSON.parse(row.game!);
+  if (game.advance) game.advance.at = 0;
+  else game.timer.endsAt = new Date(0).toISOString();
+  await db.room.update({
+    where: { code },
+    data: { game: JSON.stringify(game), version: { increment: 1 } },
+  });
+}
+
 beforeEach(async () => {
   await db.host.deleteMany();
+  await db.rateLimit.deleteMany();
 });
 afterEach(async () => {
-  vi.restoreAllMocks();
-  await storage.onApplicationShutdown();
+  await Promise.all(servers.splice(0).map((s) => s.onApplicationShutdown()));
 });
 afterAll(() => db.$disconnect());
 
-test("a room comes back complete after a restart", async () => {
-  let app = boot();
-  const { roomCode, hostToken } = await party(app);
-  const player = app.events.join(roomCode, {
-    firstName: "Eleni",
-    photoData: photo,
-  });
+test("another server sees the whole room", async () => {
+  const a = boot();
+  const { roomCode: code, hostToken } = await party(a);
+  const player = await join(a, code, "Eleni", photo);
   const id = player.participant.id;
-  app.games.enqueue(roomCode, hostToken, "cup-tower");
-  app.games.prize(roomCode, hostToken, { action: "add", name: "Wine" });
-  app.games.score(roomCode, hostToken, { participantId: id, delta: 70 });
-  await storage.onApplicationShutdown();
+  await a.rooms.write(code, () => {
+    a.games.enqueue(code, hostToken, "cup-tower");
+    a.games.prize(code, hostToken, { action: "add", name: "Wine" });
+    a.games.score(code, hostToken, { participantId: id, delta: 70 });
+  });
 
-  app = boot();
-  const again = await app.accounts.login(login);
-  expect((await app.accounts.rooms(again.token)).rooms).toMatchObject([
-    { roomCode, title: "Party" },
+  const b = boot();
+  const again = await b.accounts.login(login);
+  expect((await b.accounts.rooms(again.token)).rooms).toMatchObject([
+    { roomCode: code, title: "Party" },
   ]);
-  expect(await app.events.hostToken(roomCode)).toBe(hostToken);
-  expect(
-    app.events.participantForToken(roomCode, player.sessionToken),
-  ).toMatchObject({ firstName: "Eleni", employeeScore: 70, connected: false });
-  expect((await app.events.photo(roomCode, id)).mime).toBe("image/png");
-  const game = app.games.hostState(roomCode, hostToken);
-  expect(game.queue.map((g) => g.id)).toEqual(["cup-tower"]);
-  expect(game.prizes.map((p) => p.name)).toEqual(["Wine"]);
+  expect(await b.events.hostToken(code)).toBe(hostToken);
+  await b.rooms.read(code.toLowerCase(), async () => {
+    expect(
+      b.events.participantForToken(code, player.sessionToken),
+    ).toMatchObject({ firstName: "Eleni", employeeScore: 70, connected: true });
+    expect((await b.events.photo(code, id)).mime).toBe("image/png");
+    const game = b.games.hostState(code, hostToken);
+    expect(game.queue.map((g) => g.id)).toEqual(["cup-tower"]);
+    expect(game.prizes.map((p) => p.name)).toEqual(["Wine"]);
+  });
 });
 
-test("people arriving together after a restart share one room", async () => {
-  let app = boot();
-  const { roomCode } = await party(app);
-  await storage.onApplicationShutdown();
-
-  app = boot();
+test("people joining through different servers at once all get in", async () => {
+  const apps = [boot(), boot(), boot()];
+  const { roomCode } = await party(apps[0]!);
   await Promise.all(
-    ["Eleni", "Maria", "Nikos"].map(async (firstName) => {
-      await app.events.open(roomCode.toLowerCase());
-      app.events.join(roomCode, { firstName });
-    }),
+    Array.from({ length: 30 }, (_, i) => join(apps[i % 3]!, roomCode, `P${i}`)),
   );
-  expect(app.events.snapshot(roomCode).participants).toHaveLength(3);
+  for (const app of apps)
+    expect((await lobby(app, roomCode)).participants).toHaveLength(30);
 });
 
-test("a failed write is kept and tried again", async () => {
+test("two people cannot take one name at the same moment", async () => {
+  const [a, b] = [boot(), boot()];
+  const { roomCode } = await party(a);
+  const results = await Promise.allSettled([
+    join(a, roomCode, "Eleni"),
+    join(b, roomCode, "eleni"),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+});
+
+test("sixty answers at once are each counted once", async () => {
+  const [a, b] = [boot(), boot()];
+  const { code, token, people } = await round(a, 60);
+  // Wrong answers keep the question open, so every one has to be accepted.
+  const send = (id: string, i: number) => {
+    const app = i % 2 ? a : b;
+    return app.rooms.write(code, () => app.games.playerInput(code, id, "nope"));
+  };
+  await Promise.all(people.map(send));
+  const again = await Promise.allSettled(people.slice(0, 5).map(send));
+  expect(again.every((r) => r.status === "rejected")).toBe(true);
+  const game = await b.rooms.read(code, () => b.games.hostState(code, token));
+  expect(Object.keys(game.privateState.submissions as object)).toHaveLength(60);
+});
+
+test("a round ends once, whoever asks first", async () => {
+  const apps = [boot(), boot(), boot()];
+  const { code } = await round(apps[0]!, 3);
+  await runOut(code);
+  const before = await version();
+  const look = (app: App) =>
+    app.rooms.read(code, () => ({
+      game: app.games.publicStateFor(code),
+      due: app.rooms.dueIn(code),
+    }));
+  const seen = await Promise.all([...apps, ...apps].map(look));
+  expect(await version()).toBe(before + 1);
+  for (const { game, due } of seen) {
+    expect(game.cue).toMatch(/^buzzer:/);
+    expect(due).toBeGreaterThan(2000);
+  }
+  await runOut(code);
+  const { game } = await look(apps[1]!);
+  expect(game.moduleState.promptIndex).toBe(1);
+  expect(game.timer.endsAt).not.toBeNull();
+});
+
+test("a refused action changes nothing", async () => {
   const app = boot();
-  const { roomCode } = await party(app);
-  vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
-  vi.spyOn(
-    storage as unknown as { write: () => Promise<void> },
-    "write",
-  ).mockRejectedValueOnce(new Error("database is away"));
-  const { id } = app.events.join(roomCode, {
-    firstName: "Eleni",
-    photoData: photo,
-  }).participant;
-  await storage.flush();
-  expect(await db.photo.count()).toBe(0);
-  expect((await app.events.photo(roomCode, id)).mime).toBe("image/png");
-  await storage.flush();
-  expect(await db.photo.count()).toBe(1);
-  expect((await db.room.findFirstOrThrow()).event).toContain("Eleni");
+  const { roomCode: code, hostToken } = await party(app);
+  const before = await db.room.findFirstOrThrow();
+  await expect(
+    app.rooms.write(code, () => {
+      app.events.toggleQr(code, hostToken);
+      app.events.join(code, { firstName: "Maria", photoData: `${photo}\0` });
+    }),
+  ).rejects.toThrow("Photo must be");
+  expect(await db.room.findFirstOrThrow()).toEqual(before);
+  expect((await lobby(app, code)).qrVisible).toBe(true);
+});
+
+test("a server never answers with something older than the caller has heard of", async () => {
+  const [a, b] = [boot(), boot()];
+  const { roomCode } = await party(a);
+  await lobby(b, roomCode);
+  await join(a, roomCode, "Eleni");
+  const heard = await version();
+  expect((await lobby(b, roomCode, heard)).participants).toHaveLength(1);
+});
+
+test("phones that stop reporting in, or leave, no longer count as connected", async () => {
+  const app = boot();
+  const { roomCode: code } = await party(app);
+  const { id } = (await join(app, code, "Eleni")).participant;
+  const connected = async () => (await lobby(app, code)).counts.connected;
+  expect(await connected()).toBe(1);
+  await db.presence.updateMany({ data: { seenAt: new Date(Date.now() - 60_000) } });
+  expect(await connected()).toBe(0);
+  await app.rooms.touch(code, id);
+  expect(await connected()).toBe(1);
+  await app.rooms.write(code, () => app.events.disconnect(code, id));
+  expect(await connected()).toBe(0);
+  expect((await lobby(boot(), code)).counts.connected).toBe(0);
 });
 
 test("characters PostgreSQL dislikes do not stop a room from saving", async () => {
   const app = boot();
-  const { roomCode, hostToken } = await party(app);
-  const { id } = app.events.join(roomCode, { firstName: "Eleni" }).participant;
-  app.games.control(roomCode, hostToken, "toggle-voting");
-  app.games.audienceVote(roomCode, id, "a\u0000b\ud800");
-  await storage.flush();
+  const { roomCode: code, hostToken } = await party(app);
+  const { id } = (await join(app, code, "Eleni")).participant;
+  await app.rooms.write(code, () => {
+    app.games.control(code, hostToken, "toggle-voting");
+    app.games.audienceVote(code, id, "a\u0000b\ud800");
+  });
   expect((await db.room.findFirstOrThrow()).game).toContain("a\\u0000b");
-  expect(() =>
-    app.events.join(roomCode, { firstName: "Maria", photoData: `${photo}\0` }),
-  ).toThrow("Photo must be");
 });
 
 test("hosts only reach their own rooms", async () => {
@@ -138,19 +233,26 @@ test("login refuses wrong passwords, unknown emails and ended sessions", async (
   await expect(accounts.authenticate(token)).rejects.toThrow("Log in");
 });
 
+test("login attempts add up across servers and start again afterwards", async () => {
+  const limits = [boot(), boot()].map((app) => new LoginLimitStorage(app.storage));
+  const hits = await Promise.all(
+    Array.from({ length: 11 }, (_, i) => limits[i % 2]!.increment("a", 60_000, 10)),
+  );
+  expect(hits.filter((h) => h.isBlocked)).toHaveLength(1);
+  expect((await limits[0]!.increment("b", 60_000, 10)).totalHits).toBe(1);
+  await db.rateLimit.updateMany({ data: { expiresAt: new Date(0) } });
+  expect((await limits[0]!.increment("a", 60_000, 10)).totalHits).toBe(1);
+});
+
 test("purged photos and deleted rooms leave the database", async () => {
-  const { events, ...app } = boot();
-  const { roomCode, hostToken } = await party({ events, ...app });
-  events.join(roomCode, { firstName: "Eleni", photoData: photo });
-  await storage.flush();
+  const app = boot();
+  const { roomCode: code, hostToken } = await party(app);
+  await join(app, code, "Eleni", photo);
   expect(await db.photo.count()).toBe(1);
-  events.purgePhotos(roomCode, hostToken);
-  await storage.flush();
+  await app.rooms.write(code, () => app.events.purgePhotos(code, hostToken));
   expect(await db.photo.count()).toBe(0);
-  events.join(roomCode, { firstName: "Maria", photoData: photo });
-  await events.remove(roomCode);
-  await storage.flush();
-  expect(await db.room.count()).toBe(0);
-  expect(await db.photo.count()).toBe(0);
-  await expect(events.open(roomCode)).rejects.toThrow("Room not found");
+  await join(app, code, "Maria", photo);
+  await app.events.remove(code);
+  expect([await db.room.count(), await db.photo.count(), await db.presence.count()]).toEqual([0, 0, 0]);
+  await expect(lobby(app, code)).rejects.toThrow("Room not found");
 });

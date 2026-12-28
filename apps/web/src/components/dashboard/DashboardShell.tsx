@@ -35,7 +35,7 @@ const nav = [
 /** Sidebar on desktop, a slide-down menu on phones and tablets. */
 export function DashboardShell({ children }: { children: ReactNode }) {
   const { loggedIn, onLogin } = useDashboard();
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   // The menu remembers the page it was opened on, so navigating closes it without an effect.
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = menuPath === pathname;

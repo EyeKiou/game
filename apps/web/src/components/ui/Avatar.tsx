@@ -1,4 +1,4 @@
-import { SOCKET } from "@/lib/api";
+import { ORIGIN } from "@/lib/api";
 import { cx } from "@/lib/cx";
 
 export type Person = { photoUrl?: string; avatar: string; firstName: string };
@@ -22,7 +22,7 @@ export function Avatar({
     sizes[size],
   );
   return person.photoUrl ? (
-    <img className={className} src={`${SOCKET}${person.photoUrl}`} alt="" />
+    <img className={className} src={`${ORIGIN}${person.photoUrl}`} alt="" />
   ) : (
     <span className={className} aria-hidden>
       {person.avatar}

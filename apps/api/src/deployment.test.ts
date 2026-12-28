@@ -16,6 +16,7 @@ test("production accepts only the sites in WEB_URL", () => {
     }),
   ).toEqual(["https://a.example", "https://b.example"]);
   expect(() => allowedOrigins(production)).toThrow("WEB_URL");
+  expect(allowedOrigins({ ...production, VERCEL: "1" })).toEqual([]);
 });
 
 test("production trusts one proxy unless told otherwise", () => {

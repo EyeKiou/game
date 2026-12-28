@@ -11,8 +11,6 @@ import {
 } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import { EventsService } from "../events/events.service";
-import { GamesService } from "../games/games.service";
-import { RealtimeGateway } from "../realtime/realtime.gateway";
 import { AccountsService, type Credentials } from "./accounts.service";
 
 @Controller("accounts")
@@ -20,8 +18,6 @@ export class AccountsController {
   constructor(
     private readonly accounts: AccountsService,
     private readonly events: EventsService,
-    private readonly games: GamesService,
-    private readonly realtime: RealtimeGateway,
   ) {}
   @UseGuards(ThrottlerGuard)
   @Post("signup")
@@ -57,8 +53,6 @@ export class AccountsController {
   ) {
     const roomCode = await this.accounts.ownedRoom(token, code);
     await this.events.remove(roomCode);
-    this.games.remove(roomCode);
-    this.realtime.closeRoom(roomCode);
     return { ok: true };
   }
 }

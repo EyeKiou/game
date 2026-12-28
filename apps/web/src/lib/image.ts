@@ -1,4 +1,4 @@
-import { SOCKET } from "./api";
+import { ORIGIN } from "./api";
 
 /** Shrinks a photo to at most 300px before upload. */
 export async function compressPhoto(file: File) {
@@ -24,7 +24,7 @@ export async function compressPhoto(file: File) {
 export function pictureSrc(image: string): string | null {
   const value = image.trim();
   if (/^https?:\/\//i.test(value)) return value;
-  if (value.startsWith("/api/")) return `${SOCKET}${value}`;
+  if (value.startsWith("/api/")) return `${ORIGIN}${value}`;
   // Pictures that ship with the web app, in public/games.
   if (value.startsWith("/games/")) return value;
   return null;

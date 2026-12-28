@@ -21,6 +21,7 @@ import type {
   ParticipantStatus,
   PublicLobbySnapshot,
 } from "@gameon/types";
+import { RoomsService } from "../storage/rooms.service";
 import { StorageService } from "../storage/storage.service";
 
 type StoredParticipant = Participant & {
@@ -30,7 +31,7 @@ type StoredParticipant = Participant & {
   /** Goes up with every new selfie so browsers do not show a cached one. */
   photoVersion?: number;
 };
-type EventRoom = {
+export type EventRoom = {
   id: string;
   title: string;
   roomCode: string;
@@ -39,7 +40,7 @@ type EventRoom = {
   qrVisible: boolean;
   participants: Map<string, StoredParticipant>;
 };
-type SavedRoom = Omit<EventRoom, "participants"> & {
+export type SavedRoom = Omit<EventRoom, "participants"> & {
   participants: StoredParticipant[];
 };
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -59,82 +60,48 @@ const cleanAvatar = (s: unknown) => String(s || "🎉").slice(0, 8);
 
 @Injectable()
 export class EventsService {
-  private readonly rooms = new Map<string, EventRoom>();
-  private readonly opening = new Map<string, Promise<void>>();
-  private onOpened: (code: string, game: object) => void = () => undefined;
-  constructor(private readonly storage: StorageService) {}
-  /** The games service keeps its half of each room through this. */
-  whenOpened(listener: (code: string, game: object) => void) {
-    this.onOpened = listener;
-  }
-  /**
-   * Brings a saved room back into memory, the first time it is needed after a
-   * restart. Everything else here expects the room to be open already.
-   */
-  async open(codeInput: string) {
-    const code = String(codeInput ?? "").toUpperCase();
-    if (this.rooms.has(code)) return;
-    // Requests arriving together share one load, so there is only ever one copy.
-    let opening = this.opening.get(code);
-    if (!opening) {
-      opening = this.load(code).finally(() => this.opening.delete(code));
-      this.opening.set(code, opening);
-    }
-    await opening;
-  }
-  private async load(code: string) {
-    const saved = /^[A-Z0-9]{6}$/.test(code)
-      ? await this.storage.loadRoom<SavedRoom, object>(code)
-      : null;
-    if (!saved) throw new NotFoundException("Room not found");
-    this.rooms.set(code, {
-      ...saved.event,
-      participants: new Map(
-        saved.event.participants.map((p) => [p.id, { ...p, connected: false }]),
-      ),
-    });
-    this.onOpened(code, saved.game);
-  }
+  constructor(
+    private readonly storage: StorageService,
+    private readonly rooms: RoomsService,
+  ) {}
   async create(titleInput: string, hostId: string) {
     const title = String(titleInput ?? "")
       .trim()
       .replace(/[<>\u0000-\u001f]/g, "")
       .slice(0, 100);
     if (!title) throw new BadRequestException("Event title is required");
+    const hostToken = randomBytes(32).toString("base64url");
+    const room: Omit<SavedRoom, "roomCode"> = {
+      id: randomUUID(),
+      title,
+      hostToken,
+      state: "LOBBY",
+      qrVisible: true,
+      participants: [],
+    };
     let roomCode = "";
     do {
       roomCode = Array.from(
         { length: 6 },
         () => alphabet[randomInt(alphabet.length)],
       ).join("");
-    } while (await this.storage.loadRoom(roomCode));
-    const hostToken = randomBytes(32).toString("base64url");
-    const room: EventRoom = {
-      id: randomUUID(),
-      title,
-      roomCode,
-      hostToken,
-      state: "LOBBY",
-      qrVisible: true,
-      participants: new Map(),
-    };
-    await this.storage.createRoom(roomCode, hostId, this.saved(room));
-    this.rooms.set(roomCode, room);
+    } while (
+      !(await this.storage.createRoom(roomCode, hostId, { ...room, roomCode }))
+    );
     return { roomCode, title, hostToken, id: room.id };
   }
-  async hostToken(code: string) {
-    await this.open(code);
-    return this.room(code).hostToken;
+  hostToken(code: string) {
+    return this.rooms.read(code, () => this.room(code).hostToken);
   }
   async remove(code: string) {
     await this.storage.deleteRoom(code);
-    this.rooms.delete(code);
+    this.rooms.forget(code);
   }
   snapshot(code: string): LobbySnapshot {
     const room = this.room(code);
     const participants = [...room.participants.values()]
       .filter((p) => p.status !== "KICKED" && p.status !== "REJECTED")
-      .map((p) => this.publicParticipant(p));
+      .map((p) => this.publicParticipant(p, code));
     const connected = participants.filter((p) => p.connected);
     return {
       id: room.id,
@@ -189,9 +156,9 @@ export class EventsService {
         existing.status !== "KICKED" &&
         existing.status !== "REJECTED"
       ) {
-        existing.connected = true;
+        this.setConnected(code, existing.id);
         return {
-          participant: this.publicParticipant(existing),
+          participant: this.publicParticipant(existing, code),
           sessionToken: existing.token,
         };
       }
@@ -219,9 +186,10 @@ export class EventsService {
     };
     if (photoData) this.setPhoto(room, participant, photoData);
     room.participants.set(participant.id, participant);
+    this.setConnected(code, participant.id);
     this.save(room);
     return {
-      participant: this.publicParticipant(participant),
+      participant: this.publicParticipant(participant, code),
       sessionToken: token,
     };
   }
@@ -255,12 +223,16 @@ export class EventsService {
       p.language = input.language;
     if (input.avatar) p.avatar = cleanAvatar(input.avatar);
     this.save(room);
-    return this.publicParticipant(p);
+    return this.publicParticipant(p, code);
   }
-  setConnected(code: string, id: string, connected: boolean) {
-    const p = this.participant(code, id);
-    p.connected = connected;
-    return this.publicParticipant(p);
+  /** Marks a player's phone as here, from this request on. */
+  setConnected(code: string, id: string) {
+    this.participant(code, id).connected = true;
+    this.rooms.scope(code).seen.add(id);
+  }
+  disconnect(code: string, id: string) {
+    this.participant(code, id).connected = false;
+    this.rooms.scope(code).left.add(id);
   }
   authorize(code: string, token: string) {
     const room = this.room(code);
@@ -305,7 +277,7 @@ export class EventsService {
         throw new BadRequestException("Unknown moderation action");
     }
     this.save(room);
-    return this.publicParticipant(p);
+    return this.publicParticipant(p, code);
   }
   toggleQr(code: string, token: string) {
     const room = this.authorize(code, token);
@@ -331,13 +303,18 @@ export class EventsService {
     };
   }
   participantForToken(code: string, token: string) {
-    const room = this.room(code);
-    const p = [...room.participants.values()].find((x) =>
-      this.safeEqual(x.token, token),
-    );
-    if (!p || p.status === "KICKED" || p.status === "REJECTED")
+    const p = this.playerSession(code, token);
+    if (p.status === "KICKED" || p.status === "REJECTED")
       throw new UnauthorizedException("Invalid player session");
-    return this.publicParticipant(p);
+    return p;
+  }
+  /** Also finds players who were removed, so their phone can say so. */
+  playerSession(code: string, token: string) {
+    const p = [...this.room(code).participants.values()].find((x) =>
+      this.safeEqual(x.token, String(token ?? "")),
+    );
+    if (!p) throw new UnauthorizedException("Invalid player session");
+    return this.publicParticipant(p, code);
   }
   competitionParticipants(code: string) {
     return this.snapshot(code).participants;
@@ -359,21 +336,16 @@ export class EventsService {
     const p = this.participant(code, id);
     Object.assign(p, changes);
     this.save(this.room(code));
-    return this.publicParticipant(p);
+    return this.publicParticipant(p, code);
   }
   private room(code: string) {
-    const room = this.rooms.get(String(code ?? "").toUpperCase());
-    if (!room) throw new NotFoundException("Room not found");
-    return room;
-  }
-  private saved(room: EventRoom): SavedRoom {
-    return { ...room, participants: [...room.participants.values()] };
+    return this.rooms.scope(code).event;
   }
   private save(room: EventRoom) {
-    this.storage.saveEvent(room.roomCode, () => this.saved(room));
+    this.rooms.scope(room.roomCode).changed = true;
   }
   private setPhoto(room: EventRoom, p: StoredParticipant, data?: string) {
-    this.storage.savePhoto(room.roomCode, p.id, data);
+    this.rooms.scope(room.roomCode).photos.set(p.id, data ?? null);
     p.hasPhoto = !!data;
     p.photoVersion = (p.photoVersion ?? 0) + 1;
   }
@@ -398,13 +370,13 @@ export class EventsService {
       throw new ConflictException("That name is already in this room");
     return firstName;
   }
-  private publicParticipant(p: StoredParticipant): Participant {
+  private publicParticipant(p: StoredParticipant, code: string): Participant {
     const { token: _token, hasPhoto, photoVersion = 0, ...safe } = p;
     return {
       ...safe,
       ...(hasPhoto
         ? {
-            photoUrl: `/api/events/${encodeURIComponent([...this.rooms.values()].find((r) => r.participants.has(p.id))?.roomCode ?? "")}/participants/${p.id}/photo?v=${photoVersion}`,
+            photoUrl: `/api/events/${this.room(code).roomCode}/participants/${p.id}/photo?v=${photoVersion}`,
           }
         : {}),
     };

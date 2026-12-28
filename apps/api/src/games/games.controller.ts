@@ -9,13 +9,13 @@ import {
   Put,
   Query,
   Res,
-  UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
 import { GamesService } from "./games.service";
 import { EventsService } from "../events/events.service";
-import { OpenRoomGuard } from "../events/open-room.guard";
+import { RoomInterceptor } from "../events/room.interceptor";
 
-@UseGuards(OpenRoomGuard)
+@UseInterceptors(RoomInterceptor)
 @Controller("games")
 export class GamesController {
   constructor(

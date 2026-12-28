@@ -36,9 +36,12 @@ model Room {
   title     String
   event     String
   game      String?
+  /// Goes up with every change, so servers and screens know when their copy is old.
+  version   Int      @default(0)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   host      Host     @relation(fields: [hostId], references: [id], onDelete: Cascade)
   photos    Photo[]
+  presence  Presence[]
 
   @@index([hostId])
   @@map("rooms")
@@ -52,4 +55,24 @@ model Photo {
 
   @@id([roomCode, participantId])
   @@map("photos")
+}
+
+/// When each player's phone last reported in.
+model Presence {
+  roomCode      String   @map("room_code")
+  participantId String   @map("participant_id")
+  seenAt        DateTime @map("seen_at") @db.Timestamptz(3)
+  room          Room     @relation(fields: [roomCode], references: [code], onDelete: Cascade)
+
+  @@id([roomCode, participantId])
+  @@map("presence")
+}
+
+/// Login attempts, counted across all servers.
+model RateLimit {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@map("rate_limits")
 }
