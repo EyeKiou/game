@@ -1,4 +1,5 @@
 import { cx } from "@/lib/cx";
+import { pictureSrc } from "@/lib/image";
 
 const sizes = {
   sm: "size-11 rounded-lg",
@@ -13,14 +14,17 @@ const sizes = {
 /** The illustration for a game: public/games/<game id>.svg, drawn at 16:9. */
 export function GameArt({
   gameId,
+  cover,
   size = "md",
 }: {
   gameId: string;
+  /** The host's own cover for this room, when there is one. */
+  cover?: string;
   size?: keyof typeof sizes;
 }) {
   return (
     <img
-      src={`/games/${gameId}.svg`}
+      src={(cover && pictureSrc(cover)) || `/games/${gameId}.svg`}
       alt=""
       width={320}
       height={180}

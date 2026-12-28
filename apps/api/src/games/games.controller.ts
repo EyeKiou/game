@@ -8,6 +8,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
 import { GamesService } from "./games.service";
@@ -45,6 +46,36 @@ export class GamesController {
   }
   @Post(":code/content") setContent(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: { gameId: string; items: import("../../../../packages/game-modules/src/content").SampleItem[] }) {
     return this.games.setContent(code, token, body?.gameId, body?.items);
+  }
+  @Get(":code/catalog") roomCatalog(@Param("code") code: string, @Headers("x-host-token") token: string) {
+    return this.games.roomCatalog(code, token);
+  }
+  @Put(":code/looks/:gameId") setLook(@Param("code") code: string, @Param("gameId") gameId: string, @Headers("x-host-token") token: string, @Body() body: unknown) {
+    return this.games.setLook(code, token, gameId, body);
+  }
+  @Post(":code/teams") createTeam(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: unknown) {
+    return this.games.createTeam(code, token, body);
+  }
+  @Delete(":code/teams/:teamId") deleteTeam(@Param("code") code: string, @Param("teamId") teamId: string, @Headers("x-host-token") token: string) {
+    return this.games.deleteTeam(code, token, teamId);
+  }
+  @Put(":code/teams/:teamId") updateTeam(@Param("code") code: string, @Param("teamId") teamId: string, @Headers("x-host-token") token: string, @Body() body: unknown) {
+    return this.games.updateTeam(code, token, teamId, body);
+  }
+  @Post(":code/images") saveImage(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: { data?: unknown }) {
+    return this.games.saveImage(code, token, body?.data);
+  }
+  @Get(":code/images/:id") async image(
+    @Param("code") code: string,
+    @Param("id") id: string,
+    @Res() res: { setHeader(name: string, value: string): void; send(body: Buffer): void },
+  ) {
+    const result = await this.games.image(code, id);
+    res.setHeader("Content-Type", result.mime);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    // Each upload gets a new id, so a link never changes what it shows.
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.send(result.data);
   }
   @Post(":code/host-action") hostAction(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: { action: string; payload?: unknown }) {
     return this.games.hostAction(code, token, body?.action, body?.payload);

@@ -1,7 +1,7 @@
 import { MysteryCurtainGrid } from "@/components/games/MysteryCurtainGrid";
 import { PictureClue } from "@/components/games/PictureClue";
 import { WordPuzzleBoard } from "@/components/games/WordPuzzleBoard";
-import { OptionLetter } from "@/components/games/MultipleChoicePad";
+import { OptionLetter, OptionPicture } from "@/components/games/MultipleChoicePad";
 import { cx } from "@/lib/cx";
 import type { PublicModuleView } from "@gameon/types";
 
@@ -49,7 +49,7 @@ export function TvStage({ view }: { view: PublicModuleView }) {
               <li
                 key={option}
                 className={cx(
-                  "flex items-start gap-[0.8vw] rounded-2xl px-6 py-4 text-tv-sm ring-1 transition duration-500",
+                  "flex items-center gap-[0.8vw] rounded-2xl px-6 py-4 text-tv-sm ring-1 transition duration-500",
                   !revealsOption && "bg-panel ring-line",
                   revealsOption &&
                     (option === view.reveal
@@ -57,7 +57,13 @@ export function TvStage({ view }: { view: PublicModuleView }) {
                       : "bg-panel opacity-35 ring-line"),
                 )}
               >
-                <OptionLetter index={i} />
+                {view.optionImages?.[i] && (
+                  <OptionPicture
+                    image={view.optionImages[i]}
+                    className="w-[4.5vw] shrink-0 text-[3.6vw]"
+                  />
+                )}
+                <OptionLetter index={i} plain={revealsOption} />
                 <div className="min-w-0">
                   <b>{option}</b>
                   {view.optionsEl?.[i] !== option && (

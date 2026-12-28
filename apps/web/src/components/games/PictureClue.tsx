@@ -1,4 +1,5 @@
 import { cx } from "@/lib/cx";
+import { pictureSrc } from "@/lib/image";
 
 const sizes = {
   phone: { photo: "max-h-64 w-full", symbol: "text-[8rem]" },
@@ -13,11 +14,12 @@ export function PictureClue({
   image: string;
   size: keyof typeof sizes;
 }) {
-  return image.startsWith("http") ? (
+  const src = pictureSrc(image);
+  return src ? (
     <img
       data-clue
       className={cx("mx-auto rounded-2xl object-contain", sizes[size].photo)}
-      src={image}
+      src={src}
       alt="Picture clue"
     />
   ) : (

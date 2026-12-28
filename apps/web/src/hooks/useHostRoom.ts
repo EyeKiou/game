@@ -43,7 +43,7 @@ export function useHostRoom(code: string) {
         const [room, engine, games] = await Promise.all([
           request<LobbySnapshot>(`/events/${code}/host`, { headers }),
           loadGame(),
-          request<GameModuleMetadata[]>("/games/catalog"),
+          request<GameModuleMetadata[]>(`/games/${code}/catalog`, { headers }),
         ]);
         if (!active) return;
         setToken(saved);
@@ -102,11 +102,19 @@ export function useHostRoom(code: string) {
     [code, send],
   );
 
+  /** Shows a renamed or re-covered game everywhere on the host page at once. */
+  const updateCatalog = useCallback(
+    (meta: GameModuleMetadata) =>
+      setCatalog((list) => list.map((g) => (g.id === meta.id ? meta : g))),
+    [],
+  );
+
   return {
     token,
     snapshot,
     game,
     catalog,
+    updateCatalog,
     error,
     setError,
     sendGame,

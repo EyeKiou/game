@@ -10,6 +10,7 @@ export function SetupTab({
   token,
   game,
   catalog,
+  onGameChange,
   sendGame,
   sendEvent,
 }: {
@@ -17,6 +18,7 @@ export function SetupTab({
   token: string;
   game: GameHostState;
   catalog: GameModuleMetadata[];
+  onGameChange: (game: GameModuleMetadata) => void;
   sendGame: Send;
   sendEvent: Send;
 }) {
@@ -26,17 +28,16 @@ export function SetupTab({
       {dialog}
       <PrizesCard game={game} send={sendGame} />
       <Card
-        title="Questions"
-        hint="Every game comes with sample questions. Changes apply to this room only."
+        title="Game content"
+        hint="Questions, pictures and answers for each game. Every game starts with samples; changes apply to this room only."
       >
-        <Disclosure label="Edit questions">
-          <QuestionsEditor
-            code={code}
-            token={token}
-            catalog={catalog}
-            send={sendGame}
-          />
-        </Disclosure>
+        <QuestionsEditor
+          code={code}
+          token={token}
+          catalog={catalog}
+          onGameChange={onGameChange}
+          send={sendGame}
+        />
       </Card>
       <Card
         title="Share hosting"

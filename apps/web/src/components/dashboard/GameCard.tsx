@@ -1,9 +1,10 @@
-import { Clock, Languages, Users } from "lucide-react";
+import { Clock, Languages, Package, Users } from "lucide-react";
 import { GameArt } from "@/components/games/GameArt";
 import { GameIcon } from "@/components/games/GameIcon";
 import { Badge } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { playerRange } from "@/lib/games";
+import Link from "next/link";
 import type { GameModuleMetadata } from "@gameon/types";
 
 export const typeLabels: Record<GameModuleMetadata["type"], string> = {
@@ -12,7 +13,7 @@ export const typeLabels: Record<GameModuleMetadata["type"], string> = {
   hybrid: "Hybrid",
 };
 
-const languageLabels: Record<
+export const languageLabels: Record<
   GameModuleMetadata["languageCompatibility"],
   string
 > = {
@@ -42,10 +43,8 @@ const seconds = new Intl.NumberFormat("en", {
   style: "unit",
   unit: "second",
 });
-const formatTime = (sec: number) =>
-  sec >= 60 && sec % 60 === 0
-    ? minutes.format(sec / 60)
-    : seconds.format(sec);
+export const formatTime = (sec: number) =>
+  sec >= 60 && sec % 60 === 0 ? minutes.format(sec / 60) : seconds.format(sec);
 
 export function GameCard({
   game,
@@ -55,7 +54,7 @@ export function GameCard({
   compact?: boolean;
 }) {
   return (
-    <article className="group grid content-start overflow-hidden rounded-2xl bg-navy ring-1 ring-line transition duration-200 hover:-translate-y-0.5 hover:shadow-glow hover:ring-brand/50 motion-reduce:hover:translate-y-0">
+    <article className="group relative grid content-start overflow-hidden rounded-2xl bg-navy ring-1 ring-line transition duration-200 hover:-translate-y-0.5 hover:shadow-glow hover:ring-brand/50 motion-reduce:hover:translate-y-0">
       <div className="relative aspect-video overflow-hidden">
         <span className="absolute inset-0 transition duration-300 group-hover:scale-[1.03] motion-reduce:group-hover:scale-100">
           <GameArt gameId={game.id} size="fill" />
@@ -71,7 +70,15 @@ export function GameCard({
       <div className={cx("grid gap-2 p-4", !compact && "sm:p-5")}>
         <div className="flex items-center gap-3">
           <GameIcon gameId={game.id} />
-          <h3 className="min-w-0 text-lg leading-tight">{game.title.en}</h3>
+          <h3 className="min-w-0 text-lg leading-tight">
+            {/* The link covers the whole card. */}
+            <Link
+              href={`/dashboard/games/${game.id}`}
+              className="after:absolute after:inset-0 after:rounded-2xl"
+            >
+              {game.title.en}
+            </Link>
+          </h3>
         </div>
         {!compact && (
           <p className="text-sm text-muted">{game.description.en}</p>
@@ -89,6 +96,15 @@ export function GameCard({
             <li className="flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-1">
               <Languages size={14} aria-hidden />
               {languageLabels[game.languageCompatibility]}
+            </li>
+          )}
+          {!compact && game.equipment && (
+            <li className="flex items-center gap-1.5 rounded-xl bg-white/5 px-2 py-1">
+              <Package size={14} className="shrink-0" aria-hidden />
+              <span>
+                <span className="sr-only">Equipment: </span>
+                {game.equipment.en.join(", ")}
+              </span>
             </li>
           )}
         </ul>

@@ -27,7 +27,39 @@ export function playerRange({ minPlayers, maxPlayers }: GameModuleMetadata) {
 }
 
 /** Played in the room, so phones have nothing to submit. */
-const roomGames = ["find-it-first", "cup-tower"];
+const partyGames: Record<string, "race" | "knockout" | "count"> = {
+  "balloon-burst": "race",
+  "toilet-paper-race": "race",
+  "plate-wind": "race",
+  "balloon-battle": "knockout",
+  "cup-balance-battle": "knockout",
+  "ping-pong-football": "count",
+  "waist-pendulum": "count",
+  "shake-the-box": "count",
+  "candy-cane-fishing": "count",
+  "elephant-bowling": "count",
+  "bottle-flip": "count",
+};
+/** How the host referees a party game, or undefined for every other game. */
+export const refereeStyle = (gameId: string) => partyGames[gameId];
+
+/** What the host counts: the button label, and the words for screen readers and the TV. */
+const counts: Record<
+  string,
+  { button: string; unit: string; remaining?: boolean }
+> = {
+  "ping-pong-football": { button: "Goal", unit: "goals" },
+  "waist-pendulum": { button: "Cup", unit: "cups down" },
+  // The balls still in the box are what everyone watches, so this one counts down.
+  "shake-the-box": { button: "Ball out", unit: "balls left", remaining: true },
+  "candy-cane-fishing": { button: "Candy", unit: "candy canes moved" },
+  "elephant-bowling": { button: "Cup", unit: "cups down" },
+  "bottle-flip": { button: "Flip", unit: "flips landed" },
+};
+export const countLabels = (gameId: string) =>
+  counts[gameId] ?? { button: "Point", unit: "points" };
+
+const roomGames = ["find-it-first", "cup-tower", ...Object.keys(partyGames)];
 export const isRoomGame = (gameId: string) => roomGames.includes(gameId);
 
 /** The server scores these answers itself, so the host has nothing to mark. */
@@ -69,6 +101,7 @@ export const roundActions: Record<
   ],
   "find-it-first": [["next-prompt", "Next challenge"]],
   "cup-tower": [["next-prompt", "Next challenge"]],
+  "cup-balance-battle": [["next-prompt", "New instruction"]],
   "comeback-challenge": [
     ["reveal", "Reveal answer"],
     ["next-prompt", "Next question"],
@@ -89,8 +122,15 @@ const selectionLabels: Record<SelectionMode, string> = {
 
 /** Only the formats this game accepts, with the most natural one first. */
 export function selectionModes(game: GameModuleMetadata) {
-  const modes: SelectionMode[] =
-    game.maxPlayers === 2
+  const style = refereeStyle(game.id);
+  // Football has two goals, so two sides. In a knockout it is every player for themselves.
+  const modes: SelectionMode[] = style
+    ? game.id === "ping-pong-football"
+      ? ["DUEL", "TEAMS"]
+      : style === "knockout"
+        ? ["MULTI"]
+        : ["MULTI", "TEAMS"]
+    : game.maxPlayers === 2
       ? ["DUEL"]
       : game.maxPlayers > 12
         ? ["ALL_EMPLOYEES", "MULTI", "TEAMS", "DUEL", "SINGLE"]

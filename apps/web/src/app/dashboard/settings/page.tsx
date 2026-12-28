@@ -1,8 +1,8 @@
 "use client";
-import { LogOut, Mail, MonitorSmartphone } from "lucide-react";
+import { LogOut, Mail, MonitorSmartphone, Music } from "lucide-react";
 import { useDashboard } from "@/components/dashboard/DashboardProvider";
 import { PageHeader, Skeleton } from "@/components/dashboard/DashboardUI";
-import { Button, Card, List, ListRow } from "@/components/ui";
+import { Button, ButtonLink, Card, List, ListRow } from "@/components/ui";
 import { logout } from "@/lib/account";
 
 export default function SettingsPage() {
@@ -30,6 +30,16 @@ export default function SettingsPage() {
           />
         </List>
       </Card>
+      <Card
+        title="Music credits"
+        hint="The game music is free to use as long as its composer is credited."
+        action={
+          <ButtonLink href="/credits">
+            <Music size={16} aria-hidden />
+            See credits
+          </ButtonLink>
+        }
+      />
       <Card
         title="Log out"
         hint="Signs this device out. Your events are kept."

@@ -4,19 +4,30 @@ import {
   playCelebration,
   playCorrect,
   playFanfare,
+  playFlip,
+  playGoal,
+  playOut,
   playPause,
+  playPoint,
   playResume,
   playRoundEnd,
   playSkip,
   playStop,
   playTick,
+  playWinner,
 } from "@/lib/sounds";
+import { useRoundMusic } from "./useRoundMusic";
 
 /** Which sound each host cue plays. Unknown cues fall back to the buzzer. */
 const cueSounds: Array<
   [prefix: string, play: (context: AudioContext) => void]
 > = [
   ["fanfare", playFanfare],
+  ["winner", playWinner],
+  ["goal", playGoal],
+  ["flip", playFlip],
+  ["point", playPoint],
+  ["out", playOut],
   ["correct", playCorrect],
   ["pause", playPause],
   ["resume", playResume],
@@ -25,15 +36,18 @@ const cueSounds: Array<
   ["round-end", playRoundEnd],
 ];
 
-/** Plays host cues and the winner celebration. Browsers stay silent until someone clicks. */
+/** Plays host cues, round music and the winner celebration. Browsers stay silent until someone clicks. */
 export function useTvSound(
   cue: string | null,
   celebrating: boolean,
-  /** Seconds left on the round clock, for the countdown ticks. */
+  /** Seconds left on the round clock, for the music and the final ticks. */
   secondsLeft: number | null = null,
+  /** The game on stage, for its own music. */
+  gameId?: string,
 ) {
   const [enabled, setEnabled] = useState(false);
   const audio = useRef<AudioContext | null>(null);
+  const music = useRoundMusic(secondsLeft, gameId);
 
   useEffect(() => {
     if (!enabled || !cue || !audio.current) return;
@@ -41,15 +55,12 @@ export function useTvSound(
     (play ?? playBuzzer)(audio.current);
   }, [cue, enabled]);
 
-  // Every second ticks: quietly at first, louder in the last ten, sharp in the last three.
+  // The music carries the round; sharp ticks mark only the last three seconds.
   useEffect(() => {
     if (!enabled || !audio.current || secondsLeft === null || secondsLeft < 1)
       return;
-    playTick(
-      audio.current,
-      secondsLeft <= 3 ? "urgent" : secondsLeft <= 10 ? "near" : "calm",
-      secondsLeft % 2 === 0,
-    );
+    if (secondsLeft <= 3)
+      playTick(audio.current, "urgent", secondsLeft % 2 === 0);
   }, [secondsLeft, enabled]);
 
   useEffect(() => {
@@ -67,13 +78,14 @@ export function useTvSound(
 
   async function turnOn() {
     audio.current ??= new AudioContext();
-    await audio.current.resume();
+    await Promise.all([audio.current.resume(), music.turnOn()]);
     setEnabled(true);
   }
   /** Closing the context also cuts off whatever is still playing. */
   function turnOff() {
     void audio.current?.close();
     audio.current = null;
+    music.turnOff();
     setEnabled(false);
   }
   return { enabled, turnOn, turnOff };

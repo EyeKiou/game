@@ -34,6 +34,7 @@ export default function HostPage({
     snapshot,
     game,
     catalog,
+    updateCatalog,
     error,
     setError,
     sendGame,
@@ -158,6 +159,8 @@ export default function HostPage({
         )}
         {tab === "Players" && (
           <PlayersTab
+            code={code}
+            token={token}
             game={game}
             people={people}
             sendGame={sendGame}
@@ -170,6 +173,7 @@ export default function HostPage({
             token={token}
             game={game}
             catalog={catalog}
+            onGameChange={updateCatalog}
             sendGame={sendGame}
             sendEvent={sendEvent}
           />

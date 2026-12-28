@@ -10,6 +10,8 @@ export interface GameContext {
   now: number;
   players: readonly Participant[];
   config: unknown;
+  /** A fresh number from 0 up to 1, so modules can pick at random and stay pure. */
+  random?: number;
 }
 
 /** Modules are pure: the engine owns timers, persistence, authorization, and broadcasts. */
@@ -26,6 +28,12 @@ export interface GameModule<TState = unknown> extends GameModuleMetadata {
   onHostAction(state: TState, action: GameAction, context: GameContext): TState;
   /** True once the current prompt has been answered correctly; the engine then moves on to the next one. */
   isSolved?(state: TState): boolean;
+  /** Overrides the engine's rule that a round ends after the last prompt. */
+  hasNextPrompt?(state: TState): boolean;
+  /** Player or team ids that won the round, for games the host referees in the room. */
+  winners?(state: TState): string[];
+  /** The TV cue for a step towards the target, in games the host counts. */
+  scoreCue?: string;
   scorePlayerInput?(state: TState, participantId: string, input: unknown, context: GameContext): { employeePoints: number; audiencePoints: number; reinstate?: boolean };
   getPublicState(state: TState, language?: Language): PublicModuleView;
   getHostPrivateState(state: TState): unknown;

@@ -33,7 +33,7 @@ export function EventCard({
     >
       <div className="relative aspect-[16/7] overflow-hidden bg-premium md:aspect-auto md:min-h-40">
         {current ? (
-          <GameArt gameId={current.id} size="fill" />
+          <GameArt gameId={current.id} cover={current.cover} size="fill" />
         ) : (
           <span
             aria-hidden

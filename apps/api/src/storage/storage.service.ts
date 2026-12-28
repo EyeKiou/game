@@ -161,7 +161,11 @@ export class StorageService
     };
     return this.db.$transaction(
       async (tx) => {
-        const { count } = await tx.room.updateMany({ where: { code }, data });
+        // A change that is only pictures has nothing to update, and Prisma then reports
+        // no rows, so check that the room still exists instead.
+        const count = Object.keys(data).length
+          ? (await tx.room.updateMany({ where: { code }, data })).count
+          : await tx.room.count({ where: { code } });
         if (!count) return; // The room was deleted in the meantime.
         for (const [participantId, photo] of change.photos) {
           const key = { roomCode: code, participantId };

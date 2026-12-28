@@ -1,21 +1,31 @@
 "use client";
-import { DoorOpen, Gamepad2, PartyPopper, User } from "lucide-react";
+import {
+  DoorOpen,
+  Gamepad2,
+  PartyPopper,
+  User,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { use, useEffect } from "react";
 import { PollCard } from "@/components/play/PollCard";
 import { ProfileBar } from "@/components/play/ProfileBar";
 import { ProfileTab } from "@/components/play/ProfileTab";
 import { RoomsTab } from "@/components/play/RoomsTab";
 import { RoundCard } from "@/components/play/RoundCard";
+import { StatusBanner } from "@/components/play/StatusBanner";
 import {
+  Button,
   ButtonLink,
   Card,
   LiveDot,
   NavBar,
-  Notice,
   Page,
   RoomCode,
 } from "@/components/ui";
 import { useHashTab } from "@/hooks/useHashTab";
+import { useRoundMusic } from "@/hooks/useRoundMusic";
+import { useSecondsLeft } from "@/hooks/useSecondsLeft";
 import { usePlayerRoom } from "@/hooks/usePlayerRoom";
 import { copy } from "@/lib/i18n";
 
@@ -32,6 +42,12 @@ export default function PlayPage({
   const lang = participant?.language ?? "en";
   const t = copy[lang];
   const tab = useHashTab(tabs);
+  const paused = game?.timer.paused ?? false;
+  const seconds = useSecondsLeft(game);
+  const music = useRoundMusic(
+    paused ? null : seconds,
+    game?.moduleState.gameId,
+  );
 
   // A round is timed, so bring everyone back to the game when it starts.
   const roundActive = game?.state === "ROUND_ACTIVE";
@@ -68,13 +84,29 @@ export default function PlayPage({
     <Page
       width="phone"
       aside={
-        <span
-          role="status"
-          className="flex items-center gap-2 rounded-full bg-panel px-3 py-1 text-xs font-semibold text-muted ring-1 ring-line"
-        >
-          <LiveDot on={live} />
-          {live ? t.connected : t.disconnected}
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            role="status"
+            className="flex items-center gap-2 rounded-full bg-panel px-3 py-1 text-xs font-semibold text-muted ring-1 ring-line"
+          >
+            <LiveDot on={live} />
+            {live ? t.connected : t.disconnected}
+          </span>
+          <Button
+            variant="quiet"
+            aria-pressed={music.enabled}
+            aria-label={music.enabled ? t.soundOn : t.soundOff}
+            onClick={() =>
+              music.enabled ? music.turnOff() : void music.turnOn()
+            }
+          >
+            {music.enabled ? (
+              <Volume2 size={18} aria-hidden />
+            ) : (
+              <VolumeX size={18} aria-hidden />
+            )}
+          </Button>
+        </div>
       }
     >
       {/* Hidden, not removed, so half-typed answers and edits survive a tab change. */}
@@ -82,9 +114,13 @@ export default function PlayPage({
         <div className="grid gap-5">
           {participant && <ProfileBar person={participant} game={game} t={t} />}
           {participant?.status === "PENDING" && (
-            <Notice title={t.pending}>{t.pendingHint}</Notice>
+            <StatusBanner tone="wait" title={t.pending}>
+              {t.pendingHint}
+            </StatusBanner>
           )}
-          {game?.status === "ELIMINATED" && <Notice title={t.eliminated} />}
+          {game?.status === "ELIMINATED" && (
+            <StatusBanner tone="out" title={t.eliminated} />
+          )}
           {participant && game && view && game.state !== "LOBBY" ? (
             <RoundCard
               key={`${view.gameId}-${view.promptIndex}-${game.state}`}

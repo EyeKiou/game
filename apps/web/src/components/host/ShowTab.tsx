@@ -1,4 +1,4 @@
-import { Card, List } from "@/components/ui";
+import { Card } from "@/components/ui";
 import type { Send } from "@/hooks/useHostRoom";
 import type {
   GameHostState,
@@ -61,11 +61,11 @@ function CurrentStep({ game, catalog, people, send }: Props) {
     <>
       <RoundCard game={game} gameId={current.id} send={send} />
       <Card title="On stage">
-        <List>
+        <ul className="grid gap-1">
           {onStage.map((p) => (
             <PlayerRow key={p.id} person={p} game={game} send={send} />
           ))}
-        </List>
+        </ul>
       </Card>
     </>
   );

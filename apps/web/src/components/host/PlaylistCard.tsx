@@ -37,14 +37,14 @@ export function PlaylistCard({
         <EmptyState>Tap a game to add it here.</EmptyState>
       ) : (
         <List>
-          {game.queue.map(({ queueId, id, title }, i) => {
+          {game.queue.map(({ queueId, id, title, cover }, i) => {
             const playing = queueId === playingId;
             const first = playingId ? 1 : 0;
             return (
               <ListRow
                 key={queueId}
                 title={title.en}
-                leading={<GameArt gameId={id} size="sm" />}
+                leading={<GameArt gameId={id} cover={cover} size="sm" />}
                 actions={
                   playing ? (
                     <div className="flex items-center">
@@ -118,7 +118,9 @@ export function PlaylistCard({
                 <ListRow
                   key={item.id}
                   title={item.title.en}
-                  leading={<GameArt gameId={item.id} size="sm" />}
+                  leading={
+                    <GameArt gameId={item.id} cover={item.cover} size="sm" />
+                  }
                   actions={
                     <Button
                       variant="quiet"

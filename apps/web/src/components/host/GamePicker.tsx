@@ -54,7 +54,7 @@ function GameTile({
     >
       <span className="relative block h-full overflow-hidden sm:h-auto">
         <span className="block h-full transition duration-300 group-hover:scale-[1.03] motion-reduce:group-hover:scale-100">
-          <GameArt gameId={game.id} size="cover" />
+          <GameArt gameId={game.id} cover={game.cover} size="cover" />
         </span>
         <span
           aria-hidden

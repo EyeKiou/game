@@ -86,6 +86,138 @@ export const gameRules: Record<string, Record<Language, string[]>> = {
       "Κρατήστε τον όρθιο μέχρι να τον ελέγξει ο παρουσιαστής.",
     ],
   },
+  "balloon-burst": {
+    en: [
+      "Everyone gets the same balloon and a pump.",
+      "Pump until your balloon reaches the marker.",
+      "First to the marker wins. No need to burst it.",
+    ],
+    el: [
+      "Όλοι παίρνουν ίδιο μπαλόνι και μια τρόμπα.",
+      "Φουσκώστε το μπαλόνι μέχρι να φτάσει στο σημάδι.",
+      "Κερδίζει ο πρώτος. Δεν χρειάζεται να σκάσει.",
+    ],
+  },
+  "balloon-battle": {
+    en: [
+      "Tie a balloon to your ankle.",
+      "Pop the others and protect your own. If yours pops, you are out.",
+      "No pushing, kicking or grabbing. Last balloon wins.",
+    ],
+    el: [
+      "Δέστε ένα μπαλόνι στον αστράγαλό σας.",
+      "Σκάστε των άλλων και προστατέψτε το δικό σας. Αν σκάσει, βγαίνετε.",
+      "Όχι σπρωξιές, κλωτσιές ή τραβήγματα. Το τελευταίο μπαλόνι κερδίζει.",
+    ],
+  },
+  "cup-balance-battle": {
+    en: [
+      "Balance an empty plastic cup on your head. No hands.",
+      "Do what the TV says. A new instruction can come at any time.",
+      "Drop the cup and you are out. Last player wins.",
+    ],
+    el: [
+      "Ισορροπήστε ένα άδειο πλαστικό ποτήρι στο κεφάλι, χωρίς χέρια.",
+      "Κάντε ό,τι λέει η τηλεόραση. Νέα οδηγία μπορεί να έρθει ανά πάσα στιγμή.",
+      "Αν πέσει το ποτήρι, βγαίνετε. Ο τελευταίος κερδίζει.",
+    ],
+  },
+  "toilet-paper-race": {
+    en: [
+      "Everyone gets the same roll of toilet paper.",
+      "Unroll it to the very end as fast as you can.",
+      "Keep it in one piece. First to finish wins.",
+    ],
+    el: [
+      "Όλοι παίρνουν ίδιο ρολό χαρτί υγείας.",
+      "Ξετυλίξτε το ως το τέλος όσο πιο γρήγορα μπορείτε.",
+      "Μην το σκίσετε. Κερδίζει όποιος τελειώσει πρώτος.",
+    ],
+  },
+  "ping-pong-football": {
+    en: [
+      "Take a straw and your side of the table.",
+      "Blow the ball into the other goal. Hands off the ball.",
+      "First to three goals wins.",
+    ],
+    el: [
+      "Πάρτε ένα καλαμάκι και τη θέση σας στο τραπέζι.",
+      "Φυσήξτε το μπαλάκι στο αντίπαλο τέρμα. Μην το αγγίζετε.",
+      "Κερδίζει όποιος βάλει πρώτος τρία γκολ.",
+    ],
+  },
+  "plate-wind": {
+    en: [
+      "Take a plate and stand behind your ball.",
+      "Fan the plate to blow the ball towards your target.",
+      "No touching the ball. First to the target wins.",
+    ],
+    el: [
+      "Πάρτε ένα πιάτο και σταθείτε πίσω από το μπαλάκι σας.",
+      "Κάντε αέρα με το πιάτο και σπρώξτε το ως τον στόχο.",
+      "Μην το αγγίζετε. Κερδίζει ο πρώτος στον στόχο.",
+    ],
+  },
+  "waist-pendulum": {
+    en: [
+      "Put on the belt with the ball hanging in front.",
+      "Move your hips to swing the ball into your cups.",
+      "No hands. First to knock down all ten wins.",
+    ],
+    el: [
+      "Φορέστε τη ζώνη με την μπάλα να κρέμεται μπροστά.",
+      "Κουνήστε τη μέση σας για να χτυπήσει η μπάλα τα ποτήρια.",
+      "Χωρίς χέρια. Κερδίζει όποιος ρίξει πρώτος και τα δέκα.",
+    ],
+  },
+  "shake-the-box": {
+    en: [
+      "Strap on the box with eight balls inside.",
+      "Jump and shake until every ball falls out.",
+      "No hands. First empty box wins.",
+    ],
+    el: [
+      "Φορέστε στη μέση το κουτί με τα οκτώ μπαλάκια.",
+      "Πηδήξτε και κουνηθείτε μέχρι να πέσουν όλα.",
+      "Χωρίς χέρια. Κερδίζει το πρώτο άδειο κουτί.",
+    ],
+  },
+  "candy-cane-fishing": {
+    en: [
+      "Put on the belt with the hanging hook.",
+      "Hook the candy canes and move them to the other cup, one by one.",
+      "No hands. First to move all five wins.",
+    ],
+    el: [
+      "Φορέστε τη ζώνη με τον κρεμαστό γάντζο.",
+      "Πιάστε τα μπαστουνάκια και μεταφέρετέ τα ένα ένα στο άλλο ποτήρι.",
+      "Χωρίς χέρια. Κερδίζει όποιος μεταφέρει πρώτος και τα πέντε.",
+    ],
+  },
+  "elephant-bowling": {
+    en: [
+      "Put on the headband with the elephant trunk.",
+      "Swing your head so the ball hits your cups.",
+      "No hands. First to knock down all ten wins.",
+    ],
+    el: [
+      "Φορέστε την κορδέλα με την προβοσκίδα.",
+      "Κουνήστε το κεφάλι για να χτυπήσει η μπάλα τα ποτήρια.",
+      "Χωρίς χέρια. Κερδίζει όποιος ρίξει πρώτος και τα δέκα.",
+    ],
+  },
+  "bottle-flip": {
+    en: [
+      "Take your bottle and stand at the table.",
+      "Flip it in the air so it lands upright.",
+      "Keep trying. First to three landed flips wins.",
+    ],
+    el: [
+      "Πάρτε το μπουκάλι σας και σταθείτε στο τραπέζι.",
+      "Πετάξτε το στον αέρα ώστε να σταθεί όρθιο.",
+      "Συνεχίστε. Κερδίζει όποιος πετύχει πρώτος τρεις ρίψεις.",
+    ],
+  },
   "comeback-challenge": {
     en: [
       "This one is for eliminated players.",

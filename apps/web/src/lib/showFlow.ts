@@ -1,3 +1,4 @@
+import { refereeStyle } from "./games";
 import type { GameHostState } from "@gameon/types";
 
 export const showSteps = [
@@ -92,7 +93,9 @@ export function nextStep(game: GameHostState): NextStep {
       return {
         step: 1,
         label: "End round",
-        hint: "Questions move on by themselves after a correct answer or when time runs out. The last one opens the leaderboard.",
+        hint: refereeStyle(game.currentGame?.id ?? "")
+          ? "You are the referee. The leaderboard opens by itself once there is a winner."
+          : "Questions move on by themselves after a correct answer or when time runs out. The last one opens the leaderboard.",
         requests: [advance],
       };
     case "ROUND_REVIEW":

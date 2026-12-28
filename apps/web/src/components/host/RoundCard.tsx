@@ -2,8 +2,14 @@ import { useState } from "react";
 import { AdjudicationPanel } from "@/components/games/AdjudicationPanel";
 import { Button, Card, Input } from "@/components/ui";
 import type { Send } from "@/hooks/useHostRoom";
-import { isAutoScored, isRoomGame, roundActions } from "@/lib/games";
+import {
+  isAutoScored,
+  isRoomGame,
+  refereeStyle,
+  roundActions,
+} from "@/lib/games";
 import type { GameHostState } from "@gameon/types";
+import { RefereePanel } from "./RefereePanel";
 
 type Bilingual = { en?: string; el?: string };
 /** The part of the server's private game state that the host sees. */
@@ -31,6 +37,8 @@ export function RoundCard({
   const answer = item?.answer ?? item?.word;
   const host = (action: string, payload?: unknown) =>
     void send("host-action", { action, payload });
+  const style = refereeStyle(gameId);
+  const decided = !!game.moduleState.winnerIds?.length;
   const collectsAnswers = !isRoomGame(gameId) && gameId !== "mystery-gifts";
   return (
     <Card
@@ -44,7 +52,7 @@ export function RoundCard({
         )
       }
     >
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 empty:hidden">
         {gameId === "spin-and-solve" && (
           <LetterForm onReveal={(letter) => host("letter", { letter })} />
         )}
@@ -55,11 +63,12 @@ export function RoundCard({
           />
         )}
         {roundActions[gameId]?.map(([action, label]) => (
-          <Button key={action} onClick={() => host(action)}>
+          <Button key={action} disabled={decided} onClick={() => host(action)}>
             {label}
           </Button>
         ))}
       </div>
+      {style && <RefereePanel game={game} style={style} send={send} />}
       {collectsAnswers && (
         <AdjudicationPanel
           responses={module.responses}

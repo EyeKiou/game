@@ -1,3 +1,4 @@
+import { CircleCheckBig } from "lucide-react";
 import { useState } from "react";
 import { GameBrief } from "@/components/games/GameBrief";
 import { GameIcon } from "@/components/games/GameIcon";
@@ -12,6 +13,7 @@ import { isRoomGame, stateLabels } from "@/lib/games";
 import { copy, Lang } from "@/lib/i18n";
 import type { GamePlayerState } from "@gameon/types";
 import { AnswerForm } from "./AnswerForm";
+import { RoundTimer } from "./RoundTimer";
 
 type Props = {
   game: GamePlayerState;
@@ -30,27 +32,33 @@ export function RoundCard({ game, participantId, lang, onAnswer }: Props) {
   const waiting =
     game.state === "GAME_INTRO" || game.state === "CONTESTANT_SELECTION";
   return (
-    <Card>
-      <div className="flex items-center justify-between gap-3 text-sm font-semibold text-muted">
-        <span className="flex min-w-0 items-center gap-3">
+    <Card className={cx(active && "ring-brand/30")}>
+      {seconds !== null ? (
+        <RoundTimer
+          seconds={seconds}
+          paused={game.timer.paused}
+          pausedLabel={t.paused}
+          label={stateLabels[game.state][lang]}
+        />
+      ) : (
+        <div className="flex items-center gap-3 text-sm font-semibold text-muted">
           <GameIcon gameId={view.gameId} size="sm" />
           {stateLabels[game.state][lang]}
-        </span>
-        {seconds !== null && (
-          <b
-            className={cx(
-              "rounded-xl px-3 py-1 font-display text-2xl tabular-nums ring-1",
-              seconds <= 5 && !game.timer.paused
-                ? "bg-pink/15 text-pink ring-pink/40"
-                : "bg-canvas text-white ring-line",
-            )}
-          >
-            {game.timer.paused && `${t.paused} · `}
-            {seconds}
-          </b>
+        </div>
+      )}
+      {!waiting && view.category && (
+        <p className="text-xs font-semibold tracking-wide text-cyan uppercase">
+          {view.category}
+        </p>
+      )}
+      <h1
+        className={cx(
+          "text-balance",
+          ((!waiting && view.prompt) || "").length > 80
+            ? "text-2xl"
+            : "text-3xl",
         )}
-      </div>
-      <h1 className="text-3xl">
+      >
         {(!waiting && view.prompt) || game.prompt || t.watchTv}
       </h1>
       {waiting && (
@@ -93,6 +101,13 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
     setFailed(true);
   }
 
+  if (view.outIds?.includes(participantId))
+    return <Notice>{t.roundOut}</Notice>;
+  // In a team game the winner is the team.
+  if (
+    view.winnerIds?.some((id) => id === participantId || id === game.team?.id)
+  )
+    return <Notice>{t.roundWon}</Notice>;
   if (isRoomGame(view.gameId)) return <Notice>{t.roomGame}</Notice>;
   if (view.secretWord)
     return (
@@ -128,6 +143,7 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
       {view.options ? (
         <MultipleChoicePad
           options={view.options}
+          images={view.optionImages}
           chosen={locked ? choice : undefined}
           disabled={locked}
           onChoose={(answer) => {
@@ -149,8 +165,28 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
           </>
         )
       )}
-      {locked && <Notice title={t.sent} />}
+      {locked && <LockedIn title={t.sent} hint={t.watchTv} />}
       {failed && <ErrorText>{t.sendFailed}</ErrorText>}
     </>
+  );
+}
+
+/** The answer is in: say so clearly, then send eyes back to the TV. */
+function LockedIn({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div
+      role="status"
+      className="flex animate-rise items-center gap-3 rounded-xl bg-success/10 p-4 ring-1 ring-success/40 motion-reduce:animate-none"
+    >
+      <CircleCheckBig
+        size={28}
+        className="shrink-0 animate-pop text-success motion-reduce:animate-none"
+        aria-hidden
+      />
+      <div>
+        <p className="font-semibold">{title}</p>
+        <p className="text-sm text-muted">{hint}</p>
+      </div>
+    </div>
   );
 }

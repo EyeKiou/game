@@ -63,6 +63,10 @@ export interface GameModuleMetadata {
   supportsAudienceVoting: boolean;
   minPlayers: number;
   maxPlayers: number;
+  /** What the host has to prepare, for games played in the room. */
+  equipment?: Record<Language, string[]>;
+  /** A cover the host uploaded or linked for this room; absent means the game's own art. */
+  cover?: string;
 }
 export interface QueuedGame extends GameModuleMetadata {
   queueId: string;
@@ -79,6 +83,8 @@ export interface PublicModuleView {
   promptEl?: string;
   options?: string[];
   optionsEl?: string[];
+  /** One picture per option, same order: an emoji or a photo URL. */
+  optionImages?: string[];
   image?: string;
   hint?: string;
   hintEl?: string;
@@ -90,6 +96,13 @@ export interface PublicModuleView {
   reveal?: string;
   finalistIds?: string[];
   promptIndex?: number;
+  /** Players knocked out of this round only; they stay in the show. */
+  outIds?: string[];
+  /** Goals, cups or flips per side, for games played to a target. A side is a player or a team. */
+  goals?: Array<{ id: string; count: number }>;
+  goalTarget?: number;
+  /** The player or team that won this round. */
+  winnerIds?: string[];
 }
 export interface PlayerModuleView extends PublicModuleView {
   secretWord?: string;
@@ -104,6 +117,8 @@ export interface GamePublicState {
   teams: Array<{
     id: string;
     name: string;
+    /** An emoji, an uploaded picture link or an http(s) link. */
+    image?: string;
     participantIds: string[];
     score: number;
   }>;
@@ -121,13 +136,22 @@ export interface GamePlayerState {
   prompt?: string;
   options?: string[];
   personalScore: number;
-  team?: { id: string; name: string; score: number };
+  team?: { id: string; name: string; score: number; image?: string };
   timer: GameTimer;
   status: CompetitionStatus;
   approvalStatus: ParticipantStatus;
   moduleState: PlayerModuleView;
   audienceVotingEnabled: boolean;
   audienceResults: Array<{ choice: string; votes: number }>;
+}
+/** How one refereed round ended, kept with the room. */
+export interface RoundResult {
+  gameId: string;
+  title: Record<Language, string>;
+  /** Names at the time, so the record survives players leaving. */
+  winners: string[];
+  losers: string[];
+  finishedAt: string;
 }
 export interface GameHostState extends GamePublicState {
   queue: QueuedGame[];
@@ -141,6 +165,8 @@ export interface GameHostState extends GamePublicState {
   }>;
   selectionMode: SelectionMode;
   selectionCount: number;
+  /** Oldest first. */
+  results: RoundResult[];
   audienceVotes: Array<{ participantId: string; choice: string }>;
 }
 export interface LobbyEvents {

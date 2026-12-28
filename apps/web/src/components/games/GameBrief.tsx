@@ -6,10 +6,12 @@ import { GameArt } from "./GameArt";
 /** How to play, shown before the round: one language on a phone, both on the TV. */
 export function GameBrief({
   gameId,
+  cover,
   langs,
   size,
 }: {
   gameId: string;
+  cover?: string;
   langs: Language[];
   size: "phone" | "tv";
 }) {
@@ -24,7 +26,7 @@ export function GameBrief({
         tv ? "my-auto gap-[3vw] md:grid-cols-[2fr_3fr]" : "gap-5",
       )}
     >
-      <GameArt gameId={gameId} size="wide" />
+      <GameArt gameId={gameId} cover={cover} size="wide" />
       <ol className={cx("grid", tv ? "gap-[1.6vw] text-tv-md" : "gap-4")}>
         {rules?.[first].map((rule, i) => (
           <li key={rule} className={cx("flex", tv ? "gap-[1.4vw]" : "gap-3")}>

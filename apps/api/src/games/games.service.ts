@@ -12,6 +12,7 @@ import type {
   GameState,
   Participant,
   QueuedGame,
+  RoundResult,
   SelectionMode,
 } from "@gameon/types";
 import type { GameAction, GameContext, GameModule } from "@gameon/game-sdk";
@@ -23,13 +24,17 @@ import { gameContent, type SampleItem } from "../../../../packages/game-modules/
 import { EventsService } from "../events/events.service";
 import { RealtimeGateway } from "../realtime/realtime.gateway";
 import { StorageService } from "../storage/storage.service";
+import { applyLook, type GameLook, parseLook } from "./gameLooks";
+import { decodeImage, imageKey, imagePath, isImageId, validImage } from "./questionImages";
 
-type Team = {
-  id: string;
-  name: string;
-  participantIds: string[];
-  score: number;
-};
+import {
+  applyTeamEdit,
+  createTeam,
+  parseTeamEdit,
+  removeTeam,
+  restoreTeamScores,
+  type Team,
+} from "./teams";
 type Prize = {
   id: string;
   name: string;
@@ -53,11 +58,16 @@ type EngineRoom = {
   privateState: Record<string, unknown>;
   moduleState: ChallengeState;
   contentOverrides: Record<string, SampleItem[]>;
+  /** Names, descriptions and covers the host changed, per game id. */
+  gameLooks: Record<string, GameLook>;
   audienceRevealed: boolean;
   audienceVotes: Record<string, string>;
   /** Set when the current prompt was answered correctly: the game moves to the next prompt at `at`. */
   advance: { at: number; queueId: string; index: number } | null;
+  results: RoundResult[];
   undo: Array<{
+    /** How many results there were, so undoing a win also takes back its result. */
+    resultCount?: number;
     participants: Array<{
       id: string;
       employeeScore: number;
@@ -93,6 +103,32 @@ export class GamesService {
   catalog() {
     return modules.map((module) => this.metadata(module));
   }
+  /** The catalog as this room shows it, with the host's names and covers. */
+  roomCatalog(code: string, token: string) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    return modules.map((module) => this.metadata(module, r));
+  }
+  /** Renames or re-covers a game for this room; blank fields go back to the original. */
+  setLook(code: string, token: string, gameId: string, input: unknown) {
+    const room = this.events.authorize(code, token);
+    const module = modules.find((m) => m.id === gameId);
+    if (!module) throw new NotFoundException("Game module not found");
+    let look: GameLook | undefined;
+    try {
+      look = parseLook(input, room.roomCode);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    const r = this.room(code);
+    if (look) r.gameLooks[gameId] = look;
+    else delete r.gameLooks[gameId];
+    // Games already in the playlist or on stage show the change at once.
+    r.queue = r.queue.map((q) => (q.id === gameId ? applyLook(q, module, look) : q));
+    if (r.currentGame?.id === gameId) r.currentGame = applyLook(r.currentGame, module, look);
+    this.changed(code);
+    return this.metadata(module, r);
+  }
   content(code: string, token: string, gameId: string) {
     this.events.authorize(code, token);
     const r = this.room(code);
@@ -107,6 +143,21 @@ export class GamesService {
     const r = this.room(code); r.contentOverrides[gameId] = items;
     if (r.currentGame?.id === gameId) r.moduleState = this.module(r)!.onStart(this.module(r)!.createInitialState(), this.context(code, r));
     return this.changed(code);
+  }
+  /** Stores a picture for a question or answer and returns the link to put in the content. */
+  saveImage(code: string, token: string, data: unknown) {
+    const room = this.events.authorize(code, token);
+    const image = validImage(data);
+    if (!image) throw new BadRequestException("Picture must be a PNG, JPEG or WebP under 375 KB");
+    const id = randomUUID();
+    this.storage.savePhoto(room.roomCode, imageKey(id), image);
+    return { url: imagePath(room.roomCode, id) };
+  }
+  async image(code: string, id: string) {
+    if (!isImageId(id)) throw new NotFoundException();
+    const stored = await this.storage.photo(code, imageKey(id));
+    if (!stored) throw new NotFoundException();
+    return decodeImage(stored);
   }
   hostState(code: string, token: string): GameHostState {
     this.events.authorize(code, token);
@@ -139,7 +190,15 @@ export class GamesService {
       if (team) team.score += 1;
       else this.events.updateCompetitionParticipant(code, person.id, { employeeScore: person.employeeScore + 1 });
     }
-    r.moduleState = module.onHostAction(r.moduleState, { type, payload }, this.context(code, r));
+    const before = r.moduleState;
+    r.moduleState = module.onHostAction(before, { type, payload }, this.context(code, r));
+    if (["knock-out", "back-in", "goal"].includes(type)) {
+      if (r.moduleState === before)
+        throw new BadRequestException("That player or team is not in play");
+      if (type === "knock-out") r.cue = `out:${Date.now()}`;
+      if (type === "goal" && Number((payload as { delta?: number })?.delta ?? 1) > 0) r.cue = `${module.scoreCue ?? "goal"}:${Date.now()}`;
+      this.rewardWinners(code, r, module.winners?.(r.moduleState) ?? []);
+    }
     if (type === "next-prompt" || type === "next-image" || type === "next-stage") {
       r.advance = null;
       // A new prompt after time is up has to reopen the round, or nobody can answer it.
@@ -169,10 +228,12 @@ export class GamesService {
     const meta = modules.find((m) => m.id === gameId);
     if (!meta) throw new NotFoundException("Game module not found");
     const room = this.room(code);
-    room.queue.push({ ...this.metadata(meta), queueId: randomUUID() });
+    room.queue.push({ ...this.metadata(meta, room), queueId: randomUUID() });
     const defaults: Partial<Record<string, SelectionMode>> = {
       "fastest-finger": "ALL_EMPLOYEES", "picture-duel": "DUEL", "who-is-it": "ALL_EMPLOYEES",
       "describe-the-word": "TEAMS", "find-it-first": "DUEL", "cup-tower": "MULTI",
+      "balloon-burst": "MULTI", "balloon-battle": "MULTI", "cup-balance-battle": "MULTI", "toilet-paper-race": "MULTI", "ping-pong-football": "DUEL",
+      "plate-wind": "MULTI", "waist-pendulum": "MULTI", "shake-the-box": "MULTI", "candy-cane-fishing": "MULTI", "elephant-bowling": "MULTI", "bottle-flip": "MULTI",
       "comeback-challenge": "ALL_EMPLOYEES", "mystery-gifts": "SINGLE", "grand-final": "DUEL",
     };
     room.selectionMode = defaults[gameId] ?? "SINGLE";
@@ -284,7 +345,7 @@ export class GamesService {
             timesSelected: p.timesSelected + 1,
           });
       }
-      this.applyModuleHostAction(code, r, { type: "selection-confirmed", payload: { participantIds: r.selectedIds } });
+      this.applyModuleHostAction(code, r, { type: "selection-confirmed", payload: { participantIds: r.selectedIds, sideIds: r.selectionMode === "TEAMS" ? r.teams.map((t) => t.id) : r.selectedIds } });
       r.spotlight.active = false;
       r.state = "ROUND_ACTIVE";
       this.startTimer(r);
@@ -358,6 +419,59 @@ export class GamesService {
       r.teams = this.assignTeams(code, selected, teamCount);
     return this.changed(code);
   }
+  /** Renames a team, changes its picture or its members. */
+  updateTeam(code: string, token: string, teamId: string, input: unknown) {
+    const room = this.events.authorize(code, token);
+    const r = this.room(code);
+    return this.changeTeams(code, r, () =>
+      applyTeamEdit(r.teams, teamId, parseTeamEdit(input, room.roomCode, this.teamEligible(code))),
+    );
+  }
+  /** Adds a team by hand, optionally with a name, picture and members. */
+  createTeam(code: string, token: string, input: unknown) {
+    const room = this.events.authorize(code, token);
+    const r = this.room(code);
+    return this.changeTeams(code, r, () =>
+      createTeam(r.teams, randomUUID(), parseTeamEdit(input ?? {}, room.roomCode, this.teamEligible(code))),
+    );
+  }
+  deleteTeam(code: string, token: string, teamId: string) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    return this.changeTeams(code, r, () => removeTeam(r.teams, teamId));
+  }
+  /** Approved players: the only people who can be on a team. */
+  private teamEligible(code: string) {
+    return new Set(
+      this.events
+        .competitionParticipants(code)
+        .filter((p) => p.status === "APPROVED" && p.category === "EMPLOYEE")
+        .map((p) => p.id),
+    );
+  }
+  private changeTeams(
+    code: string,
+    r: EngineRoom,
+    change: () => { teams: Team[]; moved: Map<string, string | undefined> },
+  ) {
+    let result: ReturnType<typeof change>;
+    try {
+      result = change();
+    } catch (e) {
+      const message = (e as Error).message;
+      if (message === "Team not found") throw new NotFoundException(message);
+      throw new BadRequestException(message);
+    }
+    r.teams = result.teams;
+    for (const [id, team] of result.moved)
+      this.events.updateCompetitionParticipant(code, id, { teamId: team });
+    // In a team game the contestants are the team members, so they move together.
+    if (r.selectionMode === "TEAMS" && r.selectedIds.length) {
+      r.selectedIds = r.teams.flatMap((t) => t.participantIds);
+      if (r.spotlight.active) r.spotlight.winnerIds = r.selectedIds;
+    }
+    return this.changed(code);
+  }
   score(
     code: string,
     token: string,
@@ -386,25 +500,12 @@ export class GamesService {
       if (!prev) throw new BadRequestException("Nothing to undo");
       for (const p of prev.participants)
         this.events.updateCompetitionParticipant(code, p.id, p);
-      r.teams = prev.teams;
+      r.teams = restoreTeamScores(r.teams, prev.teams);
+      if (prev.resultCount !== undefined) r.results = r.results.slice(0, prev.resultCount);
       return this.changed(code);
     }
     const people = this.events.competitionParticipants(code);
-    r.undo.push({
-      participants: people.map(
-        ({ id, employeeScore, audienceScore, competitionStatus }) => ({
-          id,
-          employeeScore,
-          audienceScore,
-          competitionStatus,
-        }),
-      ),
-      teams: r.teams.map((t) => ({
-        ...t,
-        participantIds: [...t.participantIds],
-      })),
-    });
-    if (r.undo.length > 40) r.undo.shift();
+    this.rememberScores(code, r);
     if (input.participantId) {
       const p = people.find((x) => x.id === input.participantId);
       if (!p) throw new NotFoundException("Participant not found");
@@ -465,6 +566,54 @@ export class GamesService {
       );
     } else throw new BadRequestException("Choose a player or team");
     return this.changed(code);
+  }
+  /** Saves everyone's scores so the host can undo the change that follows. */
+  private rememberScores(code: string, r: EngineRoom) {
+    r.undo.push({
+      resultCount: r.results.length,
+      participants: this.events.competitionParticipants(code).map(
+        ({ id, employeeScore, audienceScore, competitionStatus }) => ({
+          id,
+          employeeScore,
+          audienceScore,
+          competitionStatus,
+        }),
+      ),
+      teams: r.teams.map((t) => ({
+        ...t,
+        participantIds: [...t.participantIds],
+      })),
+    });
+    if (r.undo.length > 40) r.undo.shift();
+  }
+  /** Same reward as the host's "Correct +100". Every member of a winning team gets it, and so does the team. */
+  private rewardWinners(code: string, r: EngineRoom, winnerIds: string[]) {
+    if (!winnerIds.length) return;
+    this.rememberScores(code, r);
+    const teams = r.teams.filter((t) => winnerIds.includes(t.id));
+    for (const team of teams) team.score += 100;
+    const ids = new Set([...winnerIds, ...teams.flatMap((t) => t.participantIds)]);
+    for (const p of this.events.competitionParticipants(code))
+      if (ids.has(p.id))
+        this.events.updateCompetitionParticipant(code, p.id, { employeeScore: p.employeeScore + 100 });
+    this.recordResult(code, r, ids);
+  }
+  private recordResult(code: string, r: EngineRoom, winnerIds: Set<string>) {
+    if (!r.currentGame) return;
+    const names = (won: boolean) =>
+      this.events.competitionParticipants(code)
+        .filter((p) => r.selectedIds.includes(p.id) && winnerIds.has(p.id) === won)
+        .map((p) => p.firstName);
+    r.results = [
+      ...r.results,
+      {
+        gameId: r.currentGame.id,
+        title: r.currentGame.title,
+        winners: names(true),
+        losers: names(false),
+        finishedAt: new Date().toISOString(),
+      },
+    ].slice(-GamesService.MAX_RESULTS);
   }
   prize(
     code: string,
@@ -579,9 +728,11 @@ export class GamesService {
       privateState: { submissions: {} },
       moduleState: gameModules[0]!.createInitialState(),
       contentOverrides: {},
+      gameLooks: {},
       audienceRevealed: false,
       audienceVotes: {},
       advance: null,
+      results: [],
       undo: [],
     };
   }
@@ -604,8 +755,8 @@ export class GamesService {
   private module(r: EngineRoom) {
     return gameModules.find((m) => m.id === r.currentGame?.id);
   }
-  private metadata(module: GameModule<ChallengeState>): GameModuleMetadata {
-    return {
+  private metadata(module: GameModule<ChallengeState>, r?: EngineRoom): GameModuleMetadata {
+    const meta: GameModuleMetadata = {
       id: module.id,
       title: module.title,
       description: module.description,
@@ -615,7 +766,9 @@ export class GamesService {
       supportsAudienceVoting: module.supportsAudienceVoting,
       minPlayers: module.minPlayers,
       maxPlayers: module.maxPlayers,
+      ...(module.equipment ? { equipment: module.equipment } : {}),
     };
+    return applyLook(meta, module, r?.gameLooks[module.id]);
   }
   private context(code: string, r: EngineRoom): GameContext {
     return {
@@ -623,6 +776,7 @@ export class GamesService {
       now: Date.now(),
       players: this.events.competitionParticipants(code),
       config: r.currentGame ? { items: r.contentOverrides[r.currentGame.id] } : {},
+      random: Math.random(),
     };
   }
   private beginModule(code: string, r: EngineRoom) {
@@ -724,7 +878,7 @@ export class GamesService {
       return;
     r.moduleState = module.onHostAction(r.moduleState, { type: "reveal" }, this.context(code, r));
     r.timer = { endsAt: null, remainingMs: 0, paused: false };
-    r.cue = `correct:${Date.now()}`;
+    r.cue = `${module.winners ? "winner" : "correct"}:${Date.now()}`;
     r.advance = {
       at: Date.now() + GamesService.ADVANCE_DELAY_MS,
       queueId: r.currentGame.queueId,
@@ -742,7 +896,7 @@ export class GamesService {
       r.currentGame?.queueId !== pending.queueId || r.moduleState.index !== pending.index
     )
       return;
-    if (r.moduleState.index + 1 < r.moduleState.items.length) {
+    if (module.hasNextPrompt?.(r.moduleState) ?? r.moduleState.index + 1 < r.moduleState.items.length) {
       r.moduleState = module.onHostAction(r.moduleState, { type: "next-prompt" }, this.context(code, r));
       this.startTimer(r);
     } else this.finishRound(r);
@@ -773,6 +927,7 @@ export class GamesService {
       index: r.moduleState.index,
     };
   }
+  private static readonly MAX_RESULTS = 200;
   private static readonly ADVANCE_DELAY_MS = 3000;
   private tick() {
     for (const [code, r] of this.rooms) {
@@ -850,6 +1005,7 @@ export class GamesService {
       prizes: r.prizes,
       selectionMode: r.selectionMode,
       selectionCount: r.selectionCount,
+      results: r.results,
       audienceVotes: Object.entries(r.audienceVotes).map(([participantId, choice]) => ({ participantId, choice })),
     };
   }

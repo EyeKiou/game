@@ -36,7 +36,12 @@ export function ControlBar({
       {step !== null && <Steps current={step} />}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-1 basis-52 items-center gap-4">
-          {game.currentGame && <GameArt gameId={game.currentGame.id} />}
+          {game.currentGame && (
+            <GameArt
+              gameId={game.currentGame.id}
+              cover={game.currentGame.cover}
+            />
+          )}
           <div className="min-w-0">
             <h2 className="text-xl">
               {game.currentGame?.title.en ??

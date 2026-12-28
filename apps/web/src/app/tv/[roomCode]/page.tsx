@@ -3,16 +3,22 @@ import {
   Bell,
   Check,
   Flag,
+  Goal,
   type LucideIcon,
+  Music,
   PartyPopper,
   Pause,
   Play,
+  Plus,
   SkipForward,
   Square,
+  Trophy,
+  UserX,
 } from "lucide-react";
 import { memo, use, useEffect, useState } from "react";
 import { GameBrief } from "@/components/games/GameBrief";
 import { GameIcon } from "@/components/games/GameIcon";
+import { ContestantBoard } from "@/components/tv/ContestantBoard";
 import { Leaderboard } from "@/components/tv/Leaderboard";
 import { PeopleWall } from "@/components/tv/PeopleWall";
 import { Podium } from "@/components/tv/Podium";
@@ -26,7 +32,8 @@ import { useSpotlight, useTvRoom } from "@/hooks/useTvRoom";
 import { useTvSound } from "@/hooks/useTvSound";
 import { qrUrl } from "@/lib/api";
 import { cx } from "@/lib/cx";
-import { stateLabels } from "@/lib/games";
+import { musicArtist, roundMusic } from "@/lib/roundMusic";
+import { refereeStyle, stateLabels } from "@/lib/games";
 import type { GamePublicState, PublicLobbySnapshot } from "@gameon/types";
 
 export default function TvPage({
@@ -43,6 +50,7 @@ export default function TvPage({
     cue,
     game?.state === "FINAL_PODIUM",
     game?.timer.paused ? null : seconds,
+    game?.currentGame?.id,
   );
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
@@ -133,6 +141,7 @@ const Scene = memo(function Scene({
           <GameTitle game={game} />
           <GameBrief
             gameId={game.currentGame.id}
+            cover={game.currentGame.cover}
             langs={["en", "el"]}
             size="tv"
           />
@@ -206,7 +215,9 @@ const Scene = memo(function Scene({
     <>
       <GameTitle game={game} />
       <TvStage view={game.moduleState} />
-      {game.leaderboardVisible ? (
+      {refereeStyle(game.moduleState.gameId) ? (
+        <ContestantBoard game={game} />
+      ) : game.leaderboardVisible ? (
         <Leaderboard rows={game.leaderboard} limit={3} />
       ) : (
         playing &&
@@ -220,6 +231,7 @@ const Scene = memo(function Scene({
 
 function GameTitle({ game }: { game: GamePublicState }) {
   const seconds = useSecondsLeft(game);
+  const track = game.currentGame && roundMusic[game.currentGame.id];
   return (
     <div className="flex items-center justify-between gap-6">
       <div className="flex items-center gap-[1.2vw] text-tv-sm">
@@ -235,6 +247,13 @@ function GameTitle({ game }: { game: GamePublicState }) {
           </p>
         </div>
       </div>
+      {/* The music licence asks for a credit; before the round there is room for it. */}
+      {game.state === "GAME_INTRO" && track && (
+        <p className="text-right text-tv-sm text-muted">
+          <Music className="mr-[0.4em] inline size-[1em]" aria-hidden />
+          {track} · {musicArtist}
+        </p>
+      )}
       {seconds !== null && (
         <div className="text-right">
           <b
@@ -262,6 +281,11 @@ function GameTitle({ game }: { game: GamePublicState }) {
 /** The banner each host cue shows on the TV. Unknown cues show as the buzzer. */
 const cueLooks: Array<[prefix: string, Icon: LucideIcon, label: string]> = [
   ["fanfare", PartyPopper, "Fanfare"],
+  ["winner", Trophy, "We have a winner! · Έχουμε νικητή!"],
+  ["goal", Goal, "Goal! · Γκολ!"],
+  ["flip", Check, "Landed it! · Στάθηκε!"],
+  ["point", Plus, "Got one! · Άλλο ένα!"],
+  ["out", UserX, "Out! · Εκτός!"],
   ["correct", Check, "Correct! · Σωστό!"],
   ["pause", Pause, "Paused · Παύση"],
   ["resume", Play, "Back in play · Συνεχίζουμε"],
@@ -274,10 +298,15 @@ function Cue({ cue }: { cue: string }) {
   const [, Icon, label] = cueLooks.find(([prefix]) =>
     cue.startsWith(prefix),
   ) ?? ["", Bell, "Buzzer"];
+  // These arrive while the contestants fill the bottom of the screen, so they show up top.
+  const onTop = /^(winner|goal|flip|point|out):/.test(cue);
   return (
     <div
       role="status"
-      className="fixed right-8 bottom-8 flex animate-fade-out items-center gap-3 rounded-2xl bg-signature px-6 py-4 text-tv-sm font-bold shadow-glow"
+      className={cx(
+        "fixed flex animate-fade-out items-center gap-3 rounded-2xl bg-signature px-6 py-4 text-tv-sm font-bold shadow-glow",
+        onTop ? "top-[2.5vw] left-[19vw]" : "right-8 bottom-8",
+      )}
     >
       <Icon aria-hidden />
       {label}

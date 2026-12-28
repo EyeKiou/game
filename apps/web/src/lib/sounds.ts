@@ -315,3 +315,40 @@ export function playRoundEnd(context: BaseAudioContext) {
   for (const start of [0, 0.32, 0.64])
     playBell(context, out, start, 1318.5, 0.22, 1.8);
 }
+
+/** A stadium horn over a cheering crowd: goal! */
+export function playGoal(context: BaseAudioContext) {
+  const out = output(context);
+  for (const note of [G4, C5, E5]) playNote(context, out, [0, note, 0.9]);
+  playApplause(context, out, 0.1, 3);
+}
+
+/** A quick slide down and a thud: one player is out. */
+export function playOut(context: BaseAudioContext) {
+  const out = output(context);
+  playGlide(context, out, 0, 520, 130, 0.35, 0.22);
+  playNoise(context, out, 0.33, 0.12, 0.35, { from: 160, q: 1 });
+}
+
+/** The fanfare with a short cheer, for the winner of one round. */
+export function playWinner(context: BaseAudioContext) {
+  const out = output(context);
+  for (const note of fanfare) playNote(context, out, note);
+  playApplause(context, out, 0.4, 3);
+}
+
+/** A spin through the air, a thud on the table and a bright chime: the bottle stands. */
+export function playFlip(context: BaseAudioContext) {
+  const out = output(context);
+  playNoise(context, out, 0, 0.3, 0.3, { from: 400, to: 3000, q: 1.5 });
+  playNoise(context, out, 0.3, 0.08, 0.4, { from: 220, q: 1 });
+  playBell(context, out, 0.36, G5, 0.18, 1);
+  playBell(context, out, 0.46, C6, 0.18, 1.2);
+}
+
+/** A short plastic knock and a ping: one more cup, ball or candy. */
+export function playPoint(context: BaseAudioContext) {
+  const out = output(context);
+  playNoise(context, out, 0, 0.05, 0.35, { from: 900, q: 2 });
+  playBell(context, out, 0.03, E5 * 2, 0.14, 0.6);
+}

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui";
 import type { Send } from "@/hooks/useHostRoom";
 import { cx } from "@/lib/cx";
+import { gameGuide } from "@/lib/gameGuide";
 import { selectionModes } from "@/lib/games";
 import type {
   GameHostState,
@@ -84,6 +85,16 @@ export function ContestantsCard({
       {chosen.length > 0 && (
         <Notice title={chosen.map((p) => p.firstName).join(", ")}>
           Selected and on the TV
+        </Notice>
+      )}
+      {current.equipment && (
+        <Notice title="Before you start">
+          <p>You need: {current.equipment.en.join(", ")}.</p>
+          <ul className="mt-2 grid list-disc gap-1 pl-5">
+            {gameGuide[current.id]?.prepare.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ul>
         </Notice>
       )}
       <div className="flex flex-wrap items-end gap-3">

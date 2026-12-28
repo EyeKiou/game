@@ -1,0 +1,205 @@
+import { expect, test } from "vitest";
+import { gameContent, gameModules } from "../../../../packages/game-modules/src";
+import { EventsService } from "../events/events.service";
+import type { RealtimeGateway } from "../realtime/realtime.gateway";
+import type { StorageService } from "../storage/storage.service";
+import { GamesService } from "./games.service";
+
+const ids = ["balloon-burst", "balloon-battle", "cup-balance-battle", "toilet-paper-race", "ping-pong-football", "plate-wind", "waist-pendulum", "shake-the-box", "candy-cane-fishing", "elephant-bowling", "bottle-flip"];
+
+/** The real engine with nothing saved or broadcast. */
+async function show(gameId: string, players: number, mode: "MULTI" | "DUEL" | "TEAMS" = "MULTI") {
+  const storage = new Proxy({}, { get: () => () => undefined }) as StorageService;
+  const events = new EventsService(storage);
+  const games = new GamesService(events, { broadcastGame() {} } as unknown as RealtimeGateway, storage);
+  const { roomCode: code, hostToken: token } = await events.create("Party", "host");
+  games.initialize(code);
+  const people = Array.from({ length: players }, (_, i) => {
+    const { id } = events.join(code, { firstName: `P${i}` }).participant;
+    events.updateCompetitionParticipant(code, id, { category: "EMPLOYEE", status: "APPROVED" } as never);
+    return id;
+  });
+  games.enqueue(code, token, gameId);
+  games.control(code, token, "start");
+  games.select(code, token, { mode, count: players });
+  games.select(code, token, { action: "confirm" });
+  const act = (action: string, payload?: object) => games.hostAction(code, token, action, payload);
+  const state = () => games.hostState(code, token);
+  const points = (id: string) => state().participantPrivateState.find((p) => p.id === id)!.employeeScore;
+  /** Runs the engine clock as if the pending three-second pause were over. */
+  const settle = () => {
+    const engine = games as unknown as { rooms: Map<string, { advance: { at: number } | null }>; tick(): void };
+    const room = engine.rooms.get(code)!;
+    if (room.advance) room.advance.at = 0;
+    engine.tick();
+  };
+  const timeUp = () => {
+    const engine = games as unknown as { rooms: Map<string, { timer: { endsAt: string | null } }>; tick(): void };
+    engine.rooms.get(code)!.timer.endsAt = new Date(0).toISOString();
+    engine.tick();
+  };
+  return { games, code, token, people, act, state, points, settle, timeUp };
+}
+
+test("the catalog has each party game once, with limits, equipment and both languages", () => {
+  const limits = { "balloon-burst": [2, 4], "balloon-battle": [3, 10], "cup-balance-battle": [2, 10], "toilet-paper-race": [2, 6], "ping-pong-football": [2, 4], "plate-wind": [2, 4], "waist-pendulum": [2, 4], "shake-the-box": [2, 4], "candy-cane-fishing": [2, 4], "elephant-bowling": [2, 4], "bottle-flip": [2, 6] };
+  for (const id of ids) {
+    const found = gameModules.filter((m) => m.id === id);
+    expect(found).toHaveLength(1);
+    expect([found[0]!.minPlayers, found[0]!.maxPlayers]).toEqual(limits[id as keyof typeof limits]);
+    expect(found[0]!.equipment!.en).toHaveLength(found[0]!.equipment!.el.length);
+    expect(gameContent[id]!.every((item) => item.prompt.en && item.prompt.el)).toBe(true);
+  }
+});
+
+test.each(["balloon-burst", "toilet-paper-race", "plate-wind"])("%s: the first to finish wins 100 and the round closes", async (id) => {
+  const s = await show(id, 3);
+  s.act("goal", { sideId: s.people[1] });
+  expect(() => s.act("goal", { sideId: s.people[0] })).toThrow("not in play");
+  expect(s.state().moduleState.winnerIds).toEqual([s.people[1]]);
+  expect(s.state().cue).toMatch(/^winner/);
+  expect(s.points(s.people[1]!)).toBe(100);
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
+});
+
+test("Balloon Battle: the last balloon wins, and being out does not remove anyone from the show", async () => {
+  const s = await show("balloon-battle", 3);
+  const [a, b, c] = s.people as [string, string, string];
+  s.act("knock-out", { participantId: a });
+  expect(s.state().moduleState).toMatchObject({ outIds: [a], winnerIds: [] });
+  expect(() => s.act("knock-out", { participantId: a })).toThrow("not in play");
+  s.act("back-in", { participantId: a });
+  expect(s.state().moduleState.outIds).toEqual([]);
+  s.act("knock-out", { participantId: a });
+  s.act("knock-out", { participantId: b });
+  expect(s.state().moduleState.winnerIds).toEqual([c]);
+  expect([a, b, c].map(s.points)).toEqual([0, 0, 100]);
+  expect(() => s.act("knock-out", { participantId: c })).toThrow("not in play");
+  expect(s.state().participantPrivateState.every((p) => p.competitionStatus === "ACTIVE")).toBe(true);
+  s.games.score(s.code, s.token, { action: "undo", delta: 0 });
+  expect(s.points(c)).toBe(0);
+});
+
+test("Balloon Battle needs three players", async () => {
+  await expect(show("balloon-battle", 2)).rejects.toThrow("more eligible contestants");
+});
+
+test("Cup Balance: instructions keep changing, eliminations stay, and a winner ends it", async () => {
+  const s = await show("cup-balance-battle", 3);
+  const [a, b] = s.people as [string, string];
+  s.act("knock-out", { participantId: a });
+  for (let i = 0; i < 40; i++) {
+    const before = s.state().moduleState.prompt;
+    if (i % 2) s.act("next-prompt");
+    else {
+      s.timeUp();
+      s.settle();
+    }
+    expect(s.state().state).toBe("ROUND_ACTIVE");
+    expect(s.state().moduleState.prompt).not.toBe(before);
+    expect(s.state().moduleState.outIds).toEqual([a]);
+  }
+  s.act("knock-out", { participantId: b });
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
+});
+
+test("Cup Balance can draw every instruction", () => {
+  const m = gameModules.find((g) => g.id === "cup-balance-battle")!;
+  const context = { roomCode: "T", now: 0, players: [], config: {} };
+  const start = m.onStart(m.createInitialState(), { ...context, random: 0 });
+  const drawn = Array.from({ length: 9 }, (_, i) =>
+    m.onHostAction(start, { type: "next-prompt" }, { ...context, random: i / 9 + 0.01 }).index);
+  expect(drawn).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
+
+test("Ping-Pong: three goals win a duel, and a goal can be taken back", async () => {
+  const s = await show("ping-pong-football", 2, "DUEL");
+  const [a, b] = s.people as [string, string];
+  const goals = (id: string) => s.state().moduleState.goals!.find((g) => g.id === id)!.count;
+  s.act("goal", { sideId: a });
+  expect(s.state().cue).toMatch(/^goal/);
+  s.act("goal", { sideId: a, delta: -1 });
+  expect(goals(a)).toBe(0);
+  expect(() => s.act("goal", { sideId: a, delta: -1 })).toThrow("not in play");
+  s.act("goal", { sideId: b });
+  s.act("goal", { sideId: b });
+  expect(s.state().moduleState.winnerIds).toEqual([]);
+  s.act("goal", { sideId: b });
+  expect(s.state().moduleState.winnerIds).toEqual([b]);
+  expect([s.points(a), s.points(b)]).toEqual([0, 100]);
+  expect(() => s.act("goal", { sideId: a })).toThrow("not in play");
+});
+
+test("Ping-Pong: a winning team and all its players score", async () => {
+  const s = await show("ping-pong-football", 4, "TEAMS");
+  const [team, other] = s.state().teams;
+  expect(s.state().moduleState.goals!.map((g) => g.id)).toEqual([team!.id, other!.id]);
+  for (let i = 0; i < 3; i++) s.act("goal", { sideId: team!.id });
+  expect(team!.participantIds.map(s.points)).toEqual([100, 100]);
+  expect(other!.participantIds.map(s.points)).toEqual([0, 0]);
+  s.settle();
+  expect(s.state().leaderboardVisible).toBe(true);
+  expect(s.state().teams.map((t) => t.score)).toEqual([100, 0]);
+});
+
+test.each([
+  ["waist-pendulum", 10, 60, "point"],
+  ["shake-the-box", 8, 60, "point"],
+  ["candy-cane-fishing", 5, 60, "point"],
+  ["elephant-bowling", 10, 60, "point"],
+  ["bottle-flip", 3, 90, "flip"],
+])("%s: the first to reach %i wins, and the result is kept", async (id, target, seconds, cue) => {
+  const s = await show(id, 4);
+  const [a, b] = s.people as [string, string];
+  const count = (side: string) => s.state().moduleState.goals!.find((g) => g.id === side)!.count;
+  expect(s.state().moduleState.goalTarget).toBe(target);
+  expect(s.state().currentGame!.defaultDurationSec).toBe(seconds);
+  s.act("goal", { sideId: b, delta: target - 1 });
+  expect(s.state().cue).toMatch(new RegExp(`^${cue}:`));
+  s.act("goal", { sideId: b, delta: -1 });
+  expect(count(b)).toBe(target - 2);
+  expect(s.state().moduleState.winnerIds).toEqual([]);
+  s.act("goal", { sideId: a, delta: 99 });
+  expect(count(a)).toBe(target);
+  expect(s.state().moduleState.winnerIds).toEqual([a]);
+  expect([a, b].map(s.points)).toEqual([100, 0]);
+  expect(s.state().results).toMatchObject([{ gameId: id, winners: ["P0"], losers: ["P1", "P2", "P3"] }]);
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
+});
+
+test("time running out closes the round without a winner or a result", async () => {
+  const s = await show("elephant-bowling", 2);
+  s.act("goal", { sideId: s.people[0], delta: 6 });
+  s.timeUp();
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
+  expect(s.state().results).toEqual([]);
+  expect(s.points(s.people[0]!)).toBe(0);
+});
+
+test("undoing a win takes back its points and its result", async () => {
+  const s = await show("plate-wind", 2);
+  s.act("goal", { sideId: s.people[0] });
+  expect(s.state().results).toHaveLength(1);
+  s.games.score(s.code, s.token, { action: "undo", delta: 0 });
+  expect(s.state().results).toEqual([]);
+  expect(s.points(s.people[0]!)).toBe(0);
+});
+
+test("a counting game can be played in teams, and nonsense steps are refused", async () => {
+  const s = await show("waist-pendulum", 4, "TEAMS");
+  const [team] = s.state().teams;
+  expect(() => s.act("goal", { sideId: team!.id, delta: "x" })).toThrow("not in play");
+  s.act("goal", { sideId: team!.id, delta: 10 });
+  expect(s.state().results[0]!.winners).toHaveLength(2);
+  expect(s.state().results[0]!.losers).toHaveLength(2);
+});
+
+test("party actions do nothing in the other games", async () => {
+  const s = await show("cup-tower", 2);
+  expect(() => s.act("knock-out", { participantId: s.people[0] })).toThrow("not in play");
+  expect(s.state().moduleState).not.toHaveProperty("winnerIds");
+});
