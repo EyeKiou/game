@@ -677,7 +677,7 @@ export class GamesService {
       if (r.currentGame?.id === "mystery-gifts" && !r.selectedIds.includes(participantId))
         throw new BadRequestException("Only the selected player can choose a gift");
       const person = this.events.competitionParticipants(code).find(p => p.id === participantId);
-      const award = module.scorePlayerInput?.(r.moduleState, participantId, input, this.context(code, r));
+      const award = module.scorePlayerInput?.(r.moduleState, participantId, input, { ...this.context(code, r), now: this.playedUntil(r) });
       if (person && award) {
         const changes: Partial<Pick<Participant, "employeeScore" | "audienceScore" | "competitionStatus">> = {};
         if (person.category === "EMPLOYEE" && award.employeePoints) changes.employeeScore = person.employeeScore + award.employeePoints;
@@ -765,6 +765,14 @@ export class GamesService {
     };
     return applyLook(meta, module, r?.gameLooks[module.id]);
   }
+  /** Now, on a clock that stands still while the round is paused, so a pause costs nobody speed points. */
+  private playedUntil(r: EngineRoom) {
+    const { startedAt } = r.moduleState;
+    const { endsAt, paused, remainingMs } = r.timer;
+    if (startedAt === null || (!endsAt && !paused)) return Date.now();
+    const left = endsAt ? Date.parse(endsAt) - Date.now() : remainingMs;
+    return startedAt + Math.max(0, (r.currentGame?.defaultDurationSec ?? 30) * 1000 - left);
+  }
   private context(code: string, r: EngineRoom): GameContext {
     return {
       roomCode: code,
@@ -851,8 +859,11 @@ export class GamesService {
       if (currentIndex >= 0) r.queue.splice(currentIndex, 1);
       r.currentGame = r.queue[0] ?? null;
       r.state = r.currentGame ? "GAME_INTRO" : "FINAL_PODIUM";
-      if (r.state === "FINAL_PODIUM") r.cue = "fanfare";
-      else this.beginModule(code, r);
+      if (r.state === "FINAL_PODIUM") {
+        r.cue = "fanfare";
+        // The podium takes its winner from the scores.
+        r.leaderboardVisible = true;
+      } else this.beginModule(code, r);
     } else {
       r.state = next[r.state] ?? "LOBBY";
       if (r.state === "ROUND_ACTIVE") this.startTimer(r);
@@ -869,11 +880,11 @@ export class GamesService {
   /** A correct answer reveals the solution, stops the clock and schedules the next prompt. */
   private checkSolved(code: string, r: EngineRoom) {
     const module = this.module(r);
-    if (r.state !== "ROUND_ACTIVE" || r.advance || !r.currentGame || !module?.isSolved?.(r.moduleState))
+    if (r.state !== "ROUND_ACTIVE" || r.advance || !r.currentGame || !module?.isSolved?.(r.moduleState, this.context(code, r)))
       return;
     r.moduleState = module.onHostAction(r.moduleState, { type: "reveal" }, this.context(code, r));
     r.timer = { endsAt: null, remainingMs: 0, paused: false };
-    r.cue = `${module.winners ? "winner" : "correct"}:${Date.now()}`;
+    r.cue = `${module.closingCue?.(r.moduleState) ?? (module.winners ? "winner" : "correct")}:${Date.now()}`;
     r.advance = {
       at: Date.now() + GamesService.ADVANCE_DELAY_MS,
       queueId: r.currentGame.queueId,
@@ -896,11 +907,10 @@ export class GamesService {
       this.startTimer(r);
     } else this.finishRound(r);
   }
-  /** After the last prompt the show goes straight to the scores. The host can still mark answers there. */
+  /** After the last prompt the round is over. The TV keeps the scores hidden until the host shows them. */
   private finishRound(r: EngineRoom) {
     r.cue = `round-end:${Date.now()}`;
     r.state = "LEADERBOARD";
-    r.leaderboardVisible = true;
     r.timer = { endsAt: null, remainingMs: 0, paused: false };
   }
   /** Time is up: show the answer, then move on to the next prompt like a correct answer does. */
@@ -964,14 +974,7 @@ export class GamesService {
         score: r.leaderboardVisible ? team.score : 0,
       })),
       leaderboard: r.leaderboardVisible
-        ? people
-            .filter((p) => p.category === "EMPLOYEE")
-            .sort((a, b) => b.employeeScore - a.employeeScore)
-            .map((p) => ({
-              id: p.id,
-              firstName: p.firstName,
-              score: p.employeeScore,
-            }))
+        ? this.ranking(code)
         : [],
       leaderboardVisible: r.leaderboardVisible,
       audienceVotingEnabled: r.audienceVotingEnabled,
@@ -981,12 +984,21 @@ export class GamesService {
       moduleState: this.module(r)?.getPublicState(r.moduleState) ?? { gameId: r.currentGame?.id ?? "" },
     };
   }
+  private ranking(code: string) {
+    return this.events
+      .competitionParticipants(code)
+      .filter((p) => p.category === "EMPLOYEE")
+      .sort((a, b) => b.employeeScore - a.employeeScore)
+      .map((p) => ({ id: p.id, firstName: p.firstName, score: p.employeeScore }));
+  }
   private buildHostState(code: string): GameHostState {
     const r = this.room(code),
       pub = this.publicState(code),
       people = this.events.competitionParticipants(code);
     return {
       ...pub,
+      // The dashboard needs the scores even while the TV hides them.
+      leaderboard: this.ranking(code),
       queue: r.queue,
       privateState: {
         ...r.privateState,

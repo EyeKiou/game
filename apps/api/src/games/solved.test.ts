@@ -6,11 +6,11 @@ const moduleFor = (id: string) => gameModules.find((m) => m.id === id)!;
 const started = (id: string) => moduleFor(id).onStart(moduleFor(id).createInitialState(), context);
 
 test("a correct choice solves the question, in either language", () => {
-  const m = moduleFor("fastest-finger");
-  const wrong = m.onPlayerInput(started("fastest-finger"), "a", { answer: "Ivy" }, context);
+  const m = moduleFor("comeback-challenge");
+  const wrong = m.onPlayerInput(started("comeback-challenge"), "a", { answer: "Arctic" }, context);
   expect(m.isSolved!(wrong)).toBe(false);
-  expect(m.isSolved!(m.onPlayerInput(wrong, "b", { answer: "mistletoe " }, context))).toBe(true);
-  expect(m.isSolved!(m.onPlayerInput(wrong, "c", { answer: "Γκι" }, context))).toBe(true);
+  expect(m.isSolved!(m.onPlayerInput(wrong, "b", { answer: "pacific " }, context))).toBe(true);
+  expect(m.isSolved!(m.onPlayerInput(wrong, "c", { answer: "Ειρηνικός" }, context))).toBe(true);
 });
 
 test("the host marking a player correct solves the prompt", () => {

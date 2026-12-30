@@ -28,17 +28,17 @@ describe("nextStep", () => {
       nextStep(game({ state: "CONTESTANT_SELECTION", spotlight })).disabled,
     ).toBe(false);
   });
-  it("shows the leaderboard without switching it off by accident", () => {
+  it("finishes a round without touching the leaderboard", () => {
     expect(actions({ state: "ROUND_REVIEW" })).toEqual([
       "next-step",
       "next-step",
-      "toggle-leaderboard",
     ]);
     expect(
       actions({ state: "ROUND_REVIEW", leaderboardVisible: true }),
     ).toEqual(["next-step", "next-step"]);
   });
-  it("hides the leaderboard for the next game and keeps it for the winner", () => {
+  it("hides the leaderboard for the next game if the host had shown it", () => {
+    expect(actions({ state: "LEADERBOARD" })).toEqual(["next-step"]);
     expect(actions({ state: "LEADERBOARD", leaderboardVisible: true })).toEqual(
       ["toggle-leaderboard", "next-step"],
     );

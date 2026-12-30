@@ -6,12 +6,12 @@ export const gameRules: Record<string, Record<Language, string[]>> = {
     en: [
       "A question appears on your phone.",
       "Tap the right answer. You get one try.",
-      "Faster correct answers earn contestants more points.",
+      "Every contestant who is right scores. Faster answers earn more points.",
     ],
     el: [
       "Μια ερώτηση εμφανίζεται στο κινητό σας.",
       "Πατήστε τη σωστή απάντηση. Έχετε μία προσπάθεια.",
-      "Όσο πιο γρήγορα απαντούν σωστά οι διαγωνιζόμενοι, τόσο περισσότεροι βαθμοί.",
+      "Κάθε διαγωνιζόμενος που απαντά σωστά παίρνει βαθμούς. Όσο πιο γρήγορα, τόσο περισσότερους.",
     ],
   },
   "picture-duel": {

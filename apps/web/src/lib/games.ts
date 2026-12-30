@@ -15,7 +15,7 @@ export const stateLabels: Record<GameState, { en: string; el: string }> = {
   ROUND_ACTIVE: { en: "Round in progress", el: "Ο γύρος ξεκίνησε" },
   ROUND_REVIEW: { en: "Checking answers", el: "Έλεγχος απαντήσεων" },
   SCORE_UPDATE: { en: "Updating scores", el: "Ενημέρωση βαθμολογίας" },
-  LEADERBOARD: { en: "Leaderboard", el: "Κατάταξη" },
+  LEADERBOARD: { en: "Round over", el: "Τέλος γύρου" },
   FINAL_PODIUM: { en: "Final podium", el: "Τελικό βάθρο" },
 };
 

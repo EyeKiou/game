@@ -24,6 +24,7 @@ export const gameGuide: Record<string, GameGuide> = {
     rules: [
       "One answer per question.",
       "Answers lock as soon as they are sent.",
+      "The question closes when every contestant has answered, time runs out or you reveal the answer.",
     ],
     winning: "Answer correctly, and faster than everyone else.",
     scoring:

@@ -26,8 +26,10 @@ export interface GameModule<TState = unknown> extends GameModuleMetadata {
   ): TState;
   onTimerExpire(state: TState, context: GameContext): TState;
   onHostAction(state: TState, action: GameAction, context: GameContext): TState;
-  /** True once the current prompt has been answered correctly; the engine then moves on to the next one. */
-  isSolved?(state: TState): boolean;
+  /** True once the current prompt is finished, usually by a correct answer; the engine then moves on to the next one. */
+  isSolved?(state: TState, context?: GameContext): boolean;
+  /** The TV cue when a prompt is finished, for games where that can happen without a correct answer. */
+  closingCue?(state: TState): string;
   /** Overrides the engine's rule that a round ends after the last prompt. */
   hasNextPrompt?(state: TState): boolean;
   /** Player or team ids that won the round, for games the host referees in the room. */

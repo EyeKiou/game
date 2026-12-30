@@ -17,7 +17,7 @@ export function TvCard({ game, send }: { game: GameHostState; send: Send }) {
           className="col-span-2"
           onClick={() => control("toggle-leaderboard")}
         >
-          {game.leaderboardVisible ? "Hide leaderboard" : "Show scores now"}
+          {game.leaderboardVisible ? "Hide leaderboard" : "Show leaderboard"}
         </Button>
         <Button className="col-span-2" onClick={() => control("toggle-voting")}>
           {game.audienceVotingEnabled

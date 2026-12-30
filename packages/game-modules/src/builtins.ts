@@ -39,6 +39,16 @@ const metadata = {
 function itemFor(state: ChallengeState) { return state.items[state.index % Math.max(1, state.items.length)] ?? { prompt:{en:"Ready?",el:"Έτοιμοι;"} }; }
 function translated(value: {en:string;el:string}|undefined, lang:Language) { return value?.[lang] ?? ""; }
 function normalize(v: unknown) { return String(v ?? "").normalize("NFKC").trim().toLocaleLowerCase(); }
+function isRight(item: SampleItem, value: string) { return !!item.answer&&[item.answer.en,item.answer.el].some(x=>normalize(x)===normalize(value)); }
+/** Contestants who can still answer. Someone who left must not hold up the rest. */
+function stillToAnswer(state: ChallengeState, players?: readonly Participant[]) {
+  return state.selectedIds.filter(id=>{
+    if(id in state.responses) return false;
+    if(!players) return true;
+    const person=players.find(p=>p.id===id);
+    return !!person?.connected&&person.status!=="KICKED"&&person.status!=="REJECTED";
+  });
+}
 function initial(gameId: string): ChallengeState { return { gameId,startedAt:null,expired:false,index:0,revealed:false,selectedIds:[],revealedLetters:[],claimedBoxIds:[],responses:{},adjudication:{},items:gameContent[gameId] ?? [] }; }
 function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
   const meta = metadata[gameId];
@@ -73,7 +83,11 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       if(action.type==="correct-word"&&state.selectedIds[0]) return {...state,adjudication:{...state.adjudication,[state.selectedIds[0]]:"CORRECT"}};
       return state;
     },
-    isSolved:state=>{
+    isSolved:(state,context)=>{
+      // Everyone who is right scores by speed, so one quick answer must not shut out the rest.
+      // Once the answer is on the TV the question has to close, or people could copy it.
+      if(gameId==="fastest-finger")
+        return state.revealed||(state.selectedIds.some(id=>id in state.responses)&&!stillToAnswer(state,context?.players).length);
       // Gifts have no right answer; the host moves on after each reveal.
       if(gameId==="mystery-gifts") return false;
       if(Object.values(state.adjudication).includes("CORRECT")) return true;
@@ -82,9 +96,9 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
         const solved=(word:string)=>[...word].every(c=>c===" "||state.revealedLetters.includes(c.toLocaleUpperCase()));
         return solved(item.word.en)||solved(item.word.el);
       }
-      const answer=item.answer;
-      return !!answer&&Object.values(state.responses).some(r=>[answer.en,answer.el].some(x=>normalize(x)===normalize(r.value)));
+      return Object.values(state.responses).some(r=>isRight(item,r.value));
     },
+    closingCue:gameId==="fastest-finger"?state=>Object.values(state.responses).some(r=>isRight(itemFor(state),r.value))?"correct":"buzzer":undefined,
     hasNextPrompt:gameId==="cup-balance-battle"?state=>!Object.values(state.adjudication).includes("CORRECT"):undefined,
     scoreCue:scoreCue(gameId),
     winners:isPartyGame(gameId)?state=>Object.keys(state.adjudication).filter(id=>state.adjudication[id]==="CORRECT"):undefined,

@@ -34,8 +34,8 @@ const lobby = (app: App, code: string, known?: number) =>
   app.rooms.read(code, () => app.events.snapshot(code), known);
 const version = async () => (await db.room.findFirstOrThrow()).version;
 
-/** Fastest Finger with everyone approved, up to the point where answers count. */
-async function round(app: App, players: number) {
+/** A game with everyone approved, up to the point where answers count. */
+async function round(app: App, players: number, gameId = "fastest-finger") {
   const { roomCode: code, hostToken: token } = await party(app);
   const people = await app.rooms.write(code, () =>
     Array.from({ length: players }, (_, i) => {
@@ -45,7 +45,7 @@ async function round(app: App, players: number) {
     }),
   );
   await app.rooms.write(code, () => {
-    app.games.enqueue(code, token, "fastest-finger");
+    app.games.enqueue(code, token, gameId);
     app.games.control(code, token, "start");
     app.games.select(code, token, {});
     app.games.select(code, token, { action: "confirm" });
@@ -138,7 +138,7 @@ test("sixty answers at once are each counted once", async () => {
 
 test("of two correct answers at once only the first scores, then the next question opens", async () => {
   const [a, b] = [boot(), boot()];
-  const { code, token, people } = await round(a, 2);
+  const { code, token, people } = await round(a, 2, "who-is-it");
   const [first, second] = people as [string, string];
   const { items, index } = (await a.rooms.read(code, () => a.games.hostState(code, token)))
     .privateState.module as { items: SampleItem[]; index: number };
@@ -165,6 +165,39 @@ test("of two correct answers at once only the first scores, then the next questi
   const next = await b.rooms.read(code, () => b.games.playerState(code, late)!);
   expect(next.moduleState).toMatchObject({ promptIndex: index + 1, submitted: false });
   expect(next.timer.endsAt).not.toBeNull();
+});
+
+test("in Fastest Finger everyone who is right scores, and a pause costs nothing", async () => {
+  const app = boot();
+  const { code, token, people } = await round(app, 3);
+  const guest = await app.rooms.write(
+    code,
+    () => app.events.join(code, { firstName: "Guest", category: "GUEST" }).participant.id,
+  );
+  const send = (id: string, answer: string) =>
+    app.rooms.write(code, () => app.games.playerInput(code, id, { answer }));
+  const [one, two, three] = people as [string, string, string];
+  await send(guest, "Mistletoe");
+  await send(one, "Mistletoe");
+
+  await app.rooms.write(code, () => app.games.control(code, token, "pause"));
+  const later = Date.now() + 25_000;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
+  try {
+    await send(two, "Mistletoe");
+    await app.rooms.write(code, () => app.games.control(code, token, "resume"));
+    await send(three, "Mistletoe");
+  } finally {
+    clock.mockRestore();
+  }
+
+  const { participants } = await lobby(app, code);
+  const points = (id: string) => participants.find((p) => p.id === id)!;
+  for (const id of people) expect(points(id).employeeScore).toBeGreaterThan(90);
+  expect(points(guest).audienceScore).toBe(10);
+  const game = await app.rooms.read(code, () => app.games.publicStateFor(code));
+  expect(game.cue).toMatch(/^correct:/);
+  expect(game.moduleState.reveal).toBe("Mistletoe");
 });
 
 test("a round ends once, whoever asks first", async () => {

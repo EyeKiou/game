@@ -142,7 +142,8 @@ test("Ping-Pong: a winning team and all its players score", async () => {
   expect(team!.participantIds.map(s.points)).toEqual([100, 100]);
   expect(other!.participantIds.map(s.points)).toEqual([0, 0]);
   s.settle();
-  expect(s.state().leaderboardVisible).toBe(true);
+  expect(s.state().leaderboardVisible).toBe(false);
+  s.games.control(s.code, s.token, "toggle-leaderboard");
   expect(s.state().teams.map((t) => t.score)).toEqual([100, 0]);
 });
 
@@ -170,6 +171,21 @@ test.each([
   expect(s.state().results).toMatchObject([{ gameId: id, winners: ["P0"], losers: ["P1", "P2", "P3"] }]);
   s.settle();
   expect(s.state().state).toBe("LEADERBOARD");
+});
+
+test("the TV hides the scores until the host shows them, and always has them for the podium", async () => {
+  const s = await show("balloon-burst", 2);
+  const tv = () => s.games.publicStateFor(s.code);
+  s.act("goal", { sideId: s.people[1] });
+  s.settle();
+  expect(tv()).toMatchObject({ state: "LEADERBOARD", leaderboardVisible: false, leaderboard: [] });
+  expect(s.state().leaderboard[0]).toMatchObject({ id: s.people[1], score: 100 });
+  s.games.control(s.code, s.token, "toggle-leaderboard");
+  expect(tv().leaderboard[0]).toMatchObject({ id: s.people[1], score: 100 });
+  s.games.control(s.code, s.token, "toggle-leaderboard");
+  s.games.control(s.code, s.token, "next-step");
+  expect(tv().state).toBe("FINAL_PODIUM");
+  expect(tv().leaderboard[0]).toMatchObject({ id: s.people[1], score: 100 });
 });
 
 test("time running out closes the round without a winner or a result", async () => {

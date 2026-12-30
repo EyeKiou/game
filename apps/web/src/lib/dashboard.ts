@@ -54,9 +54,8 @@ export async function loadDashboard(): Promise<DashboardData> {
         request<PublicLobbySnapshot>(`/events/${room.roomCode}`).catch(
           () => undefined,
         ),
-        request<GamePublicState>(`/games/${room.roomCode}/public`).catch(
-          () => undefined,
-        ),
+        // The public view leaves the scores out while the TV hides them.
+        loadHostState(room.roomCode).catch(() => undefined),
       ]);
       return { ...room, snapshot, game, status: eventStatus(snapshot, game) };
     }),

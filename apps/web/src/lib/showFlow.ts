@@ -5,7 +5,7 @@ export const showSteps = [
   "Contestants",
   "Play",
   "Score",
-  "Leaderboard",
+  "Round over",
 ] as const;
 
 export type HostRequest = [path: string, body: unknown];
@@ -60,7 +60,6 @@ function finale(game: GameHostState, showWinner: HostRequest[]): NextStep {
 export function nextStep(game: GameHostState): NextStep {
   const advance = control("next-step");
   const toggleBoard = control("toggle-leaderboard");
-  const showBoard = game.leaderboardVisible ? [] : [toggleBoard];
   const hideBoard = game.leaderboardVisible ? [toggleBoard] : [];
 
   switch (game.state) {
@@ -94,23 +93,23 @@ export function nextStep(game: GameHostState): NextStep {
         step: 1,
         label: "End round",
         hint: refereeStyle(game.currentGame?.id ?? "")
-          ? "You are the referee. The leaderboard opens by itself once there is a winner."
-          : "Questions move on by themselves after a correct answer or when time runs out. The last one opens the leaderboard.",
+          ? "You are the referee. The round ends by itself once there is a winner."
+          : "Questions move on by themselves after a correct answer or when time runs out. The last one ends the round.",
         requests: [advance],
       };
     case "ROUND_REVIEW":
       return {
         step: 2,
-        label: "Show leaderboard",
-        hint: "Give points, or play another question.",
-        requests: [advance, advance, ...showBoard],
+        label: "Finish round",
+        hint: "Give points, or play another question. The TV shows the scores only when you choose to.",
+        requests: [advance, advance],
       };
     case "SCORE_UPDATE":
       return {
         step: 2,
-        label: "Show leaderboard",
-        hint: "Give points, then show the leaderboard.",
-        requests: [advance, ...showBoard],
+        label: "Finish round",
+        hint: "Give points, then finish the round.",
+        requests: [advance],
       };
     case "LEADERBOARD":
       return game.queue.length > 1
@@ -120,7 +119,7 @@ export function nextStep(game: GameHostState): NextStep {
             hint: `Up next: ${game.queue[1]!.title.en}`,
             requests: [...hideBoard, advance],
           }
-        : finale(game, [...showBoard, advance]);
+        : finale(game, [advance]);
     case "FINAL_PODIUM":
       return {
         step: null,
