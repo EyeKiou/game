@@ -12,6 +12,7 @@ import type {
   GameState,
   Participant,
   QueuedGame,
+  RoomMusic,
   RoundResult,
   SelectionMode,
 } from "@gameon/types";
@@ -26,6 +27,7 @@ import { type RoomScope, RoomsService } from "../storage/rooms.service";
 import { StorageService } from "../storage/storage.service";
 import { applyLook, type GameLook, parseLook } from "./gameLooks";
 import { decodeImage, imageKey, imagePath, isImageId, validImage } from "./questionImages";
+import { changeMusic, isAudio, isPart, musicKey, validPart } from "./roomMusic";
 
 import {
   applyTeamEdit,
@@ -65,6 +67,7 @@ export type EngineRoom = {
   /** Set when the current prompt was answered correctly: the game moves to the next prompt at `at`. */
   advance: { at: number; queueId: string; index: number } | null;
   results: RoundResult[];
+  music?: RoomMusic;
   undo: Array<{
     /** How many results there were, so undoing a win also takes back its result. */
     resultCount?: number;
@@ -150,6 +153,60 @@ export class GamesService {
     const stored = await this.storage.photo(code, imageKey(id));
     if (!stored) throw new NotFoundException();
     return decodeImage(stored);
+  }
+  /** One piece of the host's song. The first one gets the id that the others repeat. */
+  saveMusicPart(code: string, token: string, input: Record<string, unknown>) {
+    this.events.authorize(code, token);
+    const { id = randomUUID(), part, data } = input;
+    if (!isImageId(id) || !isPart(part) || !validPart(data))
+      throw new BadRequestException("That song could not be saved. Use an audio file under 10 MB");
+    const scope = this.rooms.scope(code);
+    scope.photos.set(musicKey(id, part), data);
+    scope.screensOnly = true;
+    return { id };
+  }
+  /** Puts an uploaded song on the TV, or changes how the current one plays. */
+  setMusic(code: string, token: string, input: Record<string, unknown>) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    if (input.id !== undefined) {
+      const { id, name, type, parts } = input;
+      if (!isImageId(id) || !isPart(Number(parts) - 1) || !isAudio(type))
+        throw new BadRequestException("Choose an audio file");
+      if (r.music && r.music.id !== id) this.dropMusic(code, r);
+      r.music = {
+        id, type, parts: Number(parts), name: String(name ?? "").trim().slice(0, 100) || "Room music",
+        playing: true, volume: r.music?.volume ?? 0.5, duringGames: r.music?.duringGames ?? false,
+      };
+    } else {
+      if (!r.music) throw new BadRequestException("Upload a song first");
+      r.music = changeMusic(r.music, input);
+    }
+    return this.musicChanged(code);
+  }
+  removeMusic(code: string, token: string) {
+    this.events.authorize(code, token);
+    const r = this.room(code);
+    this.dropMusic(code, r);
+    r.music = undefined;
+    return this.musicChanged(code);
+  }
+  async musicPart(code: string, id: string, part: number) {
+    if (!isImageId(id) || !isPart(part)) throw new NotFoundException();
+    const stored = await this.storage.photo(code, musicKey(id, part));
+    if (!stored) throw new NotFoundException();
+    return Buffer.from(stored, "base64");
+  }
+  private dropMusic(code: string, r: EngineRoom) {
+    if (!r.music) return;
+    for (let part = 0; part < r.music.parts; part++)
+      this.rooms.scope(code).photos.set(musicKey(r.music.id, part), null);
+  }
+  /** Phones play no music, so only the TV and the host hear about it. */
+  private musicChanged(code: string) {
+    this.changed(code);
+    this.rooms.scope(code).screensOnly = true;
+    return { saved: true };
   }
   hostState(code: string, token: string): GameHostState {
     this.events.authorize(code, token);
@@ -1060,6 +1117,7 @@ export class GamesService {
       audienceResults: r.audienceRevealed ? this.voteResults(r) : [],
       spotlight: r.spotlight,
       cue: r.cue,
+      music: r.music,
       moduleState: this.module(r)?.getPublicState(r.moduleState) ?? { gameId: r.currentGame?.id ?? "" },
     };
   }

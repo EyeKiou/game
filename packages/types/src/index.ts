@@ -146,6 +146,20 @@ export interface PlayerModuleView extends PublicModuleView {
   /** Spin & Solve: when this player may guess again after a wrong letter. */
   waitUntil?: number;
 }
+/** The song the host uploaded for the room. The TV plays it between the games. */
+export interface RoomMusic {
+  id: string;
+  name: string;
+  /** Such as audio/mpeg. */
+  type: string;
+  /** How many pieces the file was sent in. */
+  parts: number;
+  playing: boolean;
+  /** From 0 to 1. */
+  volume: number;
+  /** Replaces the games' own music too. */
+  duringGames: boolean;
+}
 export interface GamePublicState {
   state: GameState;
   currentGame: GameModuleMetadata | null;
@@ -164,6 +178,7 @@ export interface GamePublicState {
   audienceVotingEnabled: boolean;
   spotlight: { active: boolean; candidateIds: string[]; winnerIds: string[] };
   cue: string | null;
+  music?: RoomMusic;
   moduleState: PublicModuleView;
   audienceResults: Array<{ choice: string; votes: number }>;
 }

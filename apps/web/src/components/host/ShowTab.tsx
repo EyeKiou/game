@@ -7,12 +7,15 @@ import type {
 } from "@gameon/types";
 import { ContestantsCard } from "./ContestantsCard";
 import { PlayerRow } from "./PlayerRow";
+import { MusicCard } from "./MusicCard";
 import { GamePicker } from "./GamePicker";
 import { PlaylistCard } from "./PlaylistCard";
 import { RoundCard } from "./RoundCard";
 import { TvCard } from "./TvCard";
 
 type Props = {
+  code: string;
+  token: string;
   game: GameHostState;
   catalog: GameModuleMetadata[];
   people: Participant[];
@@ -35,6 +38,12 @@ export function ShowTab(props: Props) {
         {props.game.state !== "LOBBY" && (
           <TvCard game={props.game} send={props.send} />
         )}
+        <MusicCard
+          code={props.code}
+          token={props.token}
+          music={props.game.music}
+          send={props.send}
+        />
       </aside>
     </div>
   );

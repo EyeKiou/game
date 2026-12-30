@@ -151,6 +151,8 @@ export default function HostPage({
       <div id="host-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === "Show" && (
           <ShowTab
+            code={code}
+            token={token}
             game={game}
             catalog={catalog}
             people={people}

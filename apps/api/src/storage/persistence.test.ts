@@ -352,3 +352,51 @@ test("purged photos and deleted rooms leave the database", async () => {
   expect([await db.room.count(), await db.photo.count(), await db.presence.count()]).toEqual([0, 0, 0]);
   await expect(lobby(app, code)).rejects.toThrow("Room not found");
 });
+
+test("the host's song comes back whole on another server, and a new song replaces the old one", async () => {
+  const app = boot();
+  const { roomCode: code, hostToken: token } = await party(app);
+  const { games, rooms } = app;
+  const song = Buffer.from(Array.from({ length: 700_000 }, (_, i) => (i * 7) % 256));
+  const pieces = [song.subarray(0, 360_000), song.subarray(360_000)];
+  const upload = async () => {
+    let id: string | undefined;
+    for (const [part, piece] of pieces.entries())
+      ({ id } = await rooms.write(code, () => games.saveMusicPart(code, token, { id, part, data: piece.toString("base64") })) as { id: string });
+    await rooms.write(code, () => games.setMusic(code, token, { id, parts: pieces.length, type: "audio/mpeg", name: "Party song" }));
+    return id!;
+  };
+  const first = await upload();
+  const other = boot();
+  const state = () => other.rooms.read(code, () => other.games.publicStateFor(code));
+  const heard = await other.rooms.read(code, () => Promise.all([0, 1].map((part) => other.games.musicPart(code, first, part))));
+  expect(Buffer.concat(heard).equals(song)).toBe(true);
+
+  await rooms.write(code, () => games.setMusic(code, token, { volume: 4, playing: false, duringGames: true }));
+  const second = await upload();
+  expect(await db.photo.count()).toBe(2);
+  // The new song starts, at the volume the host had chosen.
+  expect(await app.rooms.read(code, () => app.games.publicStateFor(code).music)).toEqual({
+    id: second, name: "Party song", type: "audio/mpeg", parts: 2, playing: true, volume: 1, duringGames: true,
+  });
+  expect(JSON.stringify(await state())).not.toContain(song.subarray(0, 60).toString("base64"));
+
+  await rooms.write(code, () => games.removeMusic(code, token));
+  expect(await db.photo.count()).toBe(0);
+  expect(await app.rooms.read(code, () => app.games.publicStateFor(code).music)).toBeUndefined();
+});
+
+test("only the host can change the music, and only to a song", async () => {
+  const app = boot();
+  const { roomCode: code, hostToken: token } = await party(app);
+  const { games, rooms } = app;
+  const write = (work: () => unknown) => rooms.write(code, async () => work());
+  const id = "3f1c2b8e-9d4a-4c7e-8b1a-2e5f6a7b8c9d";
+  await expect(write(() => games.saveMusicPart(code, "guess", { part: 0, data: "AAAA" }))).rejects.toThrow("Host authentication");
+  await expect(write(() => games.removeMusic(code, "guess"))).rejects.toThrow("Host authentication");
+  for (const bad of [{ part: 32, data: "AAAA" }, { part: -1, data: "AAAA" }, { part: 0, data: "<b>" }, { part: 0, data: "A".repeat(500_001) }, { part: 0, data: "AAAA", id: "../x" }])
+    await expect(write(() => games.saveMusicPart(code, token, bad))).rejects.toThrow("could not be saved");
+  await expect(write(() => games.setMusic(code, token, { id, parts: 1, type: "text/html" }))).rejects.toThrow("audio file");
+  await expect(write(() => games.setMusic(code, token, { playing: true }))).rejects.toThrow("Upload a song first");
+  expect(await db.photo.count()).toBe(0);
+});

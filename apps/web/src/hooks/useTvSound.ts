@@ -16,6 +16,8 @@ import {
   playTick,
   playWinner,
 } from "@/lib/sounds";
+import type { GamePublicState } from "@gameon/types";
+import { useRoomMusic } from "./useRoomMusic";
 import { useRoundMusic } from "./useRoundMusic";
 
 /** Which sound each host cue plays. Unknown cues fall back to the buzzer. */
@@ -42,13 +44,27 @@ export function useTvSound(
   cue: string | null,
   celebrating: boolean,
   /** Seconds left on the round clock, for the music and the final ticks. */
-  secondsLeft: number | null = null,
-  /** The game on stage, for its own music. */
-  gameId?: string,
+  secondsLeft: number | null,
+  code: string,
+  game: GamePublicState | null,
 ) {
   const [enabled, setEnabled] = useState(false);
   const audio = useRef<AudioContext | null>(null);
-  const music = useRoundMusic(secondsLeft, gameId);
+  const playing = game?.state === "ROUND_ACTIVE";
+  const song = game?.music;
+  // The host can let the room's song carry on through the games.
+  const songOnly = !!song?.playing && song.duringGames;
+  const roomMusic = useRoomMusic(
+    code,
+    song,
+    !celebrating && !game?.timer.paused && (!playing || songOnly),
+  );
+  const music = useRoundMusic(
+    songOnly ? null : secondsLeft,
+    game?.currentGame?.id,
+    // Mystery Gifts has no clock to follow.
+    playing && !songOnly && !!game.moduleState.gift,
+  );
 
   useEffect(() => {
     if (!enabled || !cue || !audio.current) return;
@@ -79,7 +95,11 @@ export function useTvSound(
 
   async function turnOn() {
     audio.current ??= new AudioContext();
-    await Promise.all([audio.current.resume(), music.turnOn()]);
+    await Promise.all([
+      audio.current.resume(),
+      music.turnOn(),
+      roomMusic.turnOn(),
+    ]);
     setEnabled(true);
   }
   /** Closing the context also cuts off whatever is still playing. */
@@ -87,6 +107,7 @@ export function useTvSound(
     void audio.current?.close();
     audio.current = null;
     music.turnOff();
+    roomMusic.turnOff();
     setEnabled(false);
   }
   return { enabled, turnOn, turnOff };

@@ -10,11 +10,13 @@ export function useRoundMusic(
   secondsLeft: number | null,
   /** The game on stage, which decides the track. */
   gameId?: string,
+  /** Plays without a clock, for a game that has none. */
+  untimed = false,
 ) {
   const [enabled, setEnabled] = useState(false);
   const music = useRef<HTMLAudioElement | null>(null);
   const src = roundTrack(gameId);
-  const running = secondsLeft !== null && secondsLeft > 0;
+  const running = untimed || (secondsLeft !== null && secondsLeft > 0);
 
   // The same player is kept for every track: a new one would need another tap to unlock.
   useEffect(() => {

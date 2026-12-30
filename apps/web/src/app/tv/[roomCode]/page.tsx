@@ -53,7 +53,8 @@ export default function TvPage({
     cue,
     game?.state === "FINAL_PODIUM",
     game?.timer.paused ? null : seconds,
-    game?.currentGame?.id,
+    code,
+    game,
   );
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);

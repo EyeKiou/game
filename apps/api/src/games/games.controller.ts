@@ -77,6 +77,27 @@ export class GamesController {
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     res.send(result.data);
   }
+  @Post(":code/music/parts") saveMusicPart(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: unknown) {
+    return this.games.saveMusicPart(code, token, (body ?? {}) as Record<string, unknown>);
+  }
+  @Put(":code/music") setMusic(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: unknown) {
+    return this.games.setMusic(code, token, (body ?? {}) as Record<string, unknown>);
+  }
+  @Delete(":code/music") removeMusic(@Param("code") code: string, @Headers("x-host-token") token: string) {
+    return this.games.removeMusic(code, token);
+  }
+  @Get(":code/music/:id/:part") async musicPart(
+    @Param("code") code: string,
+    @Param("id") id: string,
+    @Param("part") part: string,
+    @Res() res: { setHeader(name: string, value: string): void; send(body: Buffer): void },
+  ) {
+    const data = await this.games.musicPart(code, id, Number(part));
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=86400, immutable");
+    res.send(data);
+  }
   @Post(":code/host-action") hostAction(@Param("code") code: string, @Headers("x-host-token") token: string, @Body() body: { action: string; payload?: unknown }) {
     return this.games.hostAction(code, token, body?.action, body?.payload);
   }
