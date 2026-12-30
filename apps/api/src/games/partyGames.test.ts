@@ -43,7 +43,8 @@ async function show(gameId: string, players: number, mode: "MULTI" | "DUEL" | "T
   const gone = (id: string) => {
     scope.event.participants.get(id)!.connected = false;
   };
-  return { gone, games, code, token, people, act, state, points, settle, timeUp };
+  const eliminate = (id: string) => events.updateCompetitionParticipant(code, id, { competitionStatus: "ELIMINATED" });
+  return { eliminate, gone, games, code, token, people, act, state, points, settle, timeUp };
 }
 
 test("the catalog has each party game once, with limits, equipment and both languages", () => {
@@ -191,14 +192,109 @@ test("the TV hides the scores until the host shows them, and always has them for
   expect(tv().leaderboard[0]).toMatchObject({ id: s.people[1], score: 100 });
 });
 
-test("time running out closes the round without a winner or a result", async () => {
-  const s = await show("elephant-bowling", 2);
-  s.act("goal", { sideId: s.people[0], delta: 6 });
+test.each([
+  ["balloon-burst", "MULTI"], ["toilet-paper-race", "MULTI"], ["plate-wind", "MULTI"], ["ping-pong-football", "DUEL"], ["waist-pendulum", "MULTI"],
+  ["shake-the-box", "MULTI"], ["candy-cane-fishing", "MULTI"], ["elephant-bowling", "MULTI"], ["bottle-flip", "MULTI"], ["balloon-battle", "MULTI"],
+] as const)("%s: after the buzzer the game waits, and the host names the winner", async (id, mode) => {
+  const s = await show(id, mode === "DUEL" ? 2 : 3, mode);
+  const [a, b] = s.people as [string, string];
+  expect(() => s.act("name-winner", { sideId: a })).toThrow("not in play");
   s.timeUp();
   s.settle();
+  expect(s.state()).toMatchObject({ state: "ROUND_ACTIVE", timer: { endsAt: null }, results: [] });
+  s.act("name-winner", { sideId: a });
+  expect(() => s.act("name-winner", { sideId: b })).toThrow("not in play");
+  expect(s.state().cue).toMatch(/^winner:/);
+  expect([a, b].map(s.points)).toEqual([100, 0]);
+  expect(s.state().results).toHaveLength(1);
+  s.settle();
   expect(s.state().state).toBe("LEADERBOARD");
-  expect(s.state().results).toEqual([]);
-  expect(s.points(s.people[0]!)).toBe(0);
+});
+
+test("after the buzzer the host can still count a late cup, or end without a winner", async () => {
+  const s = await show("elephant-bowling", 2);
+  s.act("goal", { sideId: s.people[0], delta: 9 });
+  s.timeUp();
+  s.act("goal", { sideId: s.people[0] });
+  expect(s.points(s.people[0]!)).toBe(100);
+
+  const none = await show("elephant-bowling", 2);
+  none.timeUp();
+  none.games.control(none.code, none.token, "next-step");
+  expect(none.state()).toMatchObject({ state: "ROUND_REVIEW", results: [] });
+});
+
+test("Balloon Battle after the buzzer: someone who is out cannot win, and playing on still works", async () => {
+  const s = await show("balloon-battle", 3);
+  const [a, b, c] = s.people as [string, string, string];
+  s.act("knock-out", { participantId: a });
+  s.timeUp();
+  expect(() => s.act("name-winner", { sideId: a })).toThrow("not in play");
+  s.act("knock-out", { participantId: b });
+  expect(s.state().moduleState.winnerIds).toEqual([c]);
+});
+
+test("Ping-Pong never makes more than two teams", async () => {
+  const s = await show("bottle-flip", 4);
+  s.games.enqueue(s.code, s.token, "ping-pong-football");
+  s.games.control(s.code, s.token, "skip");
+  s.games.select(s.code, s.token, { mode: "TEAMS", teams: 4 });
+  expect(s.state().teams.map((t) => t.participantIds.length)).toEqual([2, 2]);
+});
+
+const rightAnswer = (s: Awaited<ReturnType<typeof show>>) => {
+  const { items, index } = s.state().privateState.module as { items: (typeof gameContent)[string]; index: number };
+  return { answer: items[index]!.answer!.en };
+};
+
+test("Grand Final: every finalist answers, the audience cannot close a stage, and the last stage counts double", async () => {
+  const s = await show("grand-final", 4, "DUEL");
+  const finalists = s.state().selectedPlayers.map((p) => p.id);
+  const [a, b] = finalists as [string, string];
+  const guest = s.people.find((id) => !finalists.includes(id))!;
+  const stages = gameContent["grand-final"]!.length;
+  for (let i = 0; i < stages; i++) {
+    const before = s.points(b);
+    s.games.playerInput(s.code, guest, rightAnswer(s));
+    s.games.playerInput(s.code, a, { answer: "wrong" });
+    expect(s.state().timer.endsAt).not.toBeNull();
+    s.games.playerInput(s.code, b, rightAnswer(s));
+    expect(s.points(b) - before).toBe(i === stages - 1 ? 200 : 100);
+    expect(s.state().cue).toMatch(/^correct:/);
+    s.settle();
+  }
+  expect(s.state().state).toBe("LEADERBOARD");
+  expect(s.points(a)).toBe(0);
+});
+
+test("Picture Duel: a right answer from the audience does not end the duel", async () => {
+  const s = await show("picture-duel", 3, "DUEL");
+  const duel = s.state().selectedPlayers.map((p) => p.id);
+  s.games.playerInput(s.code, s.people.find((id) => !duel.includes(id))!, rightAnswer(s));
+  s.games.playerInput(s.code, duel[0]!, rightAnswer(s));
+  expect(s.points(duel[0]!)).toBe(100);
+  expect(() => s.games.playerInput(s.code, duel[1]!, rightAnswer(s))).toThrow("closed");
+});
+
+test("Comeback: only eliminated players answer, and each question brings one of them back", async () => {
+  const s = await show("bottle-flip", 4);
+  const [a, b, active] = s.people as [string, string, string];
+  for (const id of [a, b]) s.eliminate(id);
+  s.games.enqueue(s.code, s.token, "comeback-challenge");
+  s.games.control(s.code, s.token, "skip");
+  s.games.select(s.code, s.token, { mode: "ALL_EMPLOYEES" });
+  s.games.select(s.code, s.token, { action: "confirm" });
+  const status = (id: string) => s.state().participantPrivateState.find((p) => p.id === id)!.competitionStatus;
+  expect(() => s.games.playerInput(s.code, active, rightAnswer(s))).toThrow("Only eliminated players");
+  s.games.playerInput(s.code, a, rightAnswer(s));
+  expect([a, b].map(status)).toEqual(["ACTIVE", "ELIMINATED"]);
+  s.settle();
+  expect(s.state().state).toBe("ROUND_ACTIVE");
+  expect(() => s.games.playerInput(s.code, a, rightAnswer(s))).toThrow("Only eliminated players");
+  s.games.playerInput(s.code, b, rightAnswer(s));
+  expect(status(b)).toBe("ACTIVE");
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
 });
 
 test("undoing a win takes back its points and its result", async () => {

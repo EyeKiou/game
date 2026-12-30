@@ -246,12 +246,12 @@ export const gameRules: Record<string, Record<Language, string[]>> = {
     en: [
       "The finalists play several stages.",
       "Tap the right answer on your phone. You get one try.",
-      "Faster correct answers earn finalists more points.",
+      "Faster correct answers earn more points. The last stage counts double.",
     ],
     el: [
       "Οι φιναλίστ παίζουν σε διαδοχικά στάδια.",
       "Πατήστε τη σωστή απάντηση στο κινητό σας. Έχετε μία προσπάθεια.",
-      "Όσο πιο γρήγορα απαντούν σωστά οι φιναλίστ, τόσο περισσότεροι βαθμοί.",
+      "Όσο πιο γρήγορη η σωστή απάντηση, τόσο περισσότεροι βαθμοί. Το τελευταίο στάδιο μετράει διπλά.",
     ],
   },
 };

@@ -50,6 +50,11 @@ const partyGames: Record<string, "race" | "knockout" | "count"> = {
   "elephant-bowling": "count",
   "bottle-flip": "count",
 };
+/** After the buzzer the host names the winner. The other two go on to a new challenge or instruction. */
+export const refereeEndsRound = (gameId: string) =>
+  isRoomGame(gameId) &&
+  gameId !== "find-it-first" &&
+  gameId !== "cup-balance-battle";
 /** How the host referees a party game, or undefined for every other game. */
 export const refereeStyle = (gameId: string) => partyGames[gameId];
 

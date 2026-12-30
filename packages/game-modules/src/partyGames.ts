@@ -231,6 +231,13 @@ const knockoutGames = ["balloon-battle", "cup-balance-battle"];
 export const isPartyGame = (gameId: string) =>
   gameId in counters || knockoutGames.includes(gameId);
 
+/**
+ * When time runs out nobody may have finished, so the host names the winner. Find It First
+ * and Cup Balance Battle go on to the next prompt instead.
+ */
+export const refereeEndsRound = (gameId: string) =>
+  isPartyGame(gameId) && gameId !== "find-it-first" && gameId !== "cup-balance-battle";
+
 /** Where the prompts start or continue. Only Cup Balance Battle draws at random, never the same twice in a row. */
 export function partyPrompt(
   gameId: string,
@@ -285,6 +292,13 @@ export function partyAction(
       outIds,
       adjudication: standing.length === 1 ? { [standing[0]!]: "CORRECT" } : {},
     };
+  }
+  if (action.type === "name-winner") {
+    const id = payload.sideId;
+    const sides = knockoutGames.includes(gameId) ? state.selectedIds : (state.sideIds ?? []);
+    if (!refereeEndsRound(gameId) || !state.expired || decided || !id || !sides.includes(id) || state.outIds?.includes(id))
+      return state;
+    return { ...state, adjudication: { [id]: "CORRECT" } };
   }
   if (action.type === "goal") {
     const id = payload.sideId;

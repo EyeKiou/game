@@ -124,7 +124,7 @@ export function ContestantsCard({
             />
           </Field>
         )}
-        {mode === "TEAMS" && (
+        {mode === "TEAMS" && current.id !== "ping-pong-football" && (
           <Field label="Teams" className="w-24">
             <Input
               type="number"

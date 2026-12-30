@@ -85,8 +85,10 @@ export const gameContent: Record<string, SampleItem[]> = {
     gift("Everyone applauds you!","Όλοι σας χειροκροτούν!"),
   ],
   "grand-final": [
-    {category:{en:"Stage 1 · Speed",el:"Στάδιο 1 · Ταχύτητα"},prompt:{en:"How many days are in a leap year?",el:"Πόσες ημέρες έχει ένα δίσεκτο έτος;"},options:{en:["364","365","366","367"],el:["364","365","366","367"]},answer:{en:"366",el:"366"}},
-    {category:{en:"Stage 2 · Memory",el:"Στάδιο 2 · Μνήμη"},prompt:{en:"Remember this sequence: star, bell, tree. Which came second?",el:"Θυμηθείτε τη σειρά: αστέρι, καμπάνα, δέντρο. Ποιο ήταν δεύτερο;"},options:{en:["Star","Bell","Tree","Gift"],el:["Αστέρι","Καμπάνα","Δέντρο","Δώρο"]},answer:{en:"Bell",el:"Καμπάνα"},optionImages:["⭐", "🔔", "🎄", "🎁"]},
-    {category:{en:"Stage 3 · Grand final",el:"Στάδιο 3 · Τελικός"},prompt:{en:"What is the capital of Cyprus?",el:"Ποια είναι η πρωτεύουσα της Κύπρου;"},options:{en:["Limassol","Nicosia","Larnaca","Paphos"],el:["Λεμεσός","Λευκωσία","Λάρνακα","Πάφος"]},answer:{en:"Nicosia",el:"Λευκωσία"},optionImages:["🏖️", "🏛️", "✈️", "🏺"]},
+    {category:{en:"Stage 1",el:"Στάδιο 1"},prompt:{en:"How many days are in a leap year?",el:"Πόσες ημέρες έχει ένα δίσεκτο έτος;"},options:{en:["364", "365", "366", "367"],el:["364", "365", "366", "367"]},answer:{en:"366",el:"366"}},
+    {category:{en:"Stage 2",el:"Στάδιο 2"},prompt:{en:"Which planet is closest to the Sun?",el:"Ποιος πλανήτης είναι πιο κοντά στον Ήλιο;"},options:{en:["Venus", "Mercury", "Mars", "Earth"],el:["Αφροδίτη", "Ερμής", "Άρης", "Γη"]},answer:{en:"Mercury",el:"Ερμής"}},
+    {category:{en:"Stage 3",el:"Στάδιο 3"},prompt:{en:"How many strings does a violin have?",el:"Πόσες χορδές έχει ένα βιολί;"},options:{en:["Four", "Five", "Six", "Eight"],el:["Τέσσερις", "Πέντε", "Έξι", "Οκτώ"]},answer:{en:"Four",el:"Τέσσερις"}},
+    {category:{en:"Stage 4",el:"Στάδιο 4"},prompt:{en:"What is the capital of Australia?",el:"Ποια είναι η πρωτεύουσα της Αυστραλίας;"},options:{en:["Sydney", "Melbourne", "Perth", "Canberra"],el:["Σίδνεϊ", "Μελβούρνη", "Περθ", "Καμπέρα"]},answer:{en:"Canberra",el:"Καμπέρα"}},
+    {category:{en:"Final stage · Double points",el:"Τελικό στάδιο · Διπλοί βαθμοί"},prompt:{en:"In which year did Cyprus join the European Union?",el:"Ποια χρονιά μπήκε η Κύπρος στην Ευρωπαϊκή Ένωση;"},options:{en:["2001", "2004", "2007", "2008"],el:["2001", "2004", "2007", "2008"]},answer:{en:"2004",el:"2004"}},
   ],
 };

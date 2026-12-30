@@ -4,7 +4,7 @@ import { isComplete, isHit, letterOf, letterPoints, letterRefusal, maskPhrase, P
 import { endTurn, isLastTurn, startTurns, turnView, wordAction, type WordSide, type WordTurns } from "./describeTheWord";
 import type { Language, Participant } from "@gameon/types";
 import { allOpened, giftAction, giftBoxes, giftView, openedGift, pickRefusal, wrapGifts, type Gifts } from "./mysteryGifts";
-import { isPartyGame, partyAction, partyGames, partyPrompt, partyView, scoreCue } from "./partyGames";
+import { isPartyGame, partyAction, partyGames, partyPrompt, partyView, refereeEndsRound, scoreCue } from "./partyGames";
 
 export type ChallengeState = {
   gameId: string;
@@ -49,6 +49,11 @@ function itemFor(state: ChallengeState) { return state.items[state.index % Math.
 function translated(value: {en:string;el:string}|undefined, lang:Language) { return value?.[lang] ?? ""; }
 function normalize(v: unknown) { return String(v ?? "").normalize("NFKC").trim().toLocaleLowerCase(); }
 function isRight(item: SampleItem, value: string) { return !!item.answer&&[item.answer.en,item.answer.el].some(x=>normalize(x)===normalize(value)); }
+/** Anyone in the room can send an answer, but only the contestants decide when a question is over. */
+function isContestant(state: ChallengeState, id: string) { return !state.selectedIds.length||state.selectedIds.includes(id); }
+function contestantsRight(state: ChallengeState) { return Object.keys(state.responses).filter(id=>isContestant(state,id)&&isRight(itemFor(state),state.responses[id]!.value)); }
+/** Every contestant gets to answer, and speed decides the points. */
+const everyoneAnswers=(gameId: string)=>gameId==="fastest-finger"||gameId==="grand-final";
 /** Contestants who can still answer. Someone who left must not hold up the rest. */
 function stillToAnswer(state: ChallengeState, players?: readonly Participant[]) {
   return state.selectedIds.filter(id=>{
@@ -84,7 +89,9 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       return {...state,responses};
     },
     refuseInput:gameId==="spin-and-solve"?(state,participantId,input,context)=>
-      letterRefusal(typeof input==="string"?input:String((input as {answer?:unknown})?.answer??""),state.revealedLetters,state.waits?.[participantId]??0,context.now):gameId==="describe-the-word"?()=>"Say it out loud. The host is listening":gameId==="mystery-gifts"?(state,participantId,input)=>pickRefusal(state,participantId,String((input as {boxId?:unknown}|null)?.boxId??input)):undefined,
+      letterRefusal(typeof input==="string"?input:String((input as {answer?:unknown})?.answer??""),state.revealedLetters,state.waits?.[participantId]??0,context.now):gameId==="describe-the-word"?()=>"Say it out loud. The host is listening":gameId==="comeback-challenge"?(state,participantId)=>
+        !isContestant(state,participantId)?"Only eliminated players can answer":participantId in state.responses?"You already submitted an answer for this prompt":undefined
+      :gameId==="mystery-gifts"?(state,participantId,input)=>pickRefusal(state,participantId,String((input as {boxId?:unknown}|null)?.boxId??input)):undefined,
     onTimerExpire:(state,context)=>gameId==="describe-the-word"?endTurn(state,context):{...state,expired:true},
     onHostAction:(state,action,context)=>{
       const payload=(action.payload??{}) as {participantIds?:string[];sideIds?:string[];sides?:Array<Omit<WordSide,"words">>;participantId?:string;letter?:string;correct?:boolean};
@@ -105,7 +112,10 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
         }
       }
       if(action.type==="selection-confirmed") return {...state,selectedIds:payload.participantIds??[],sideIds:payload.sideIds??payload.participantIds??[],startedAt:context.now};
-      if(action.type==="next-prompt"||action.type==="next-image"||action.type==="next-stage") return {...state,index:(state.index+1)%Math.max(1,state.items.length),revealed:false,selectedBoxId:undefined,responses:{},adjudication:{},revealedLetters:[],waits:{},startedAt:context.now,expired:false};
+      if(action.type==="next-prompt"||action.type==="next-image"||action.type==="next-stage") return {...state,index:(state.index+1)%Math.max(1,state.items.length),
+        // Whoever won their place back leaves the next question to the others.
+        ...(gameId==="comeback-challenge"?{selectedIds:state.selectedIds.filter(id=>!contestantsRight(state).includes(id))}:{}),
+        revealed:false,selectedBoxId:undefined,responses:{},adjudication:{},revealedLetters:[],waits:{},startedAt:context.now,expired:false};
       if(action.type==="reveal") return {...state,revealed:true};
       if(action.type==="letter"&&payload.letter) return {...state,revealedLetters:[...new Set([...state.revealedLetters,letterOf(payload.letter)])]};
       if(action.type==="adjudicate"&&payload.participantId) return {...state,adjudication:{...state.adjudication,[payload.participantId]:payload.correct?"CORRECT":"INCORRECT"}};
@@ -114,7 +124,7 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
     isSolved:(state,context)=>{
       // Everyone who is right scores by speed, so one quick answer must not shut out the rest.
       // Once the answer is on the TV the question has to close, or people could copy it.
-      if(gameId==="fastest-finger")
+      if(everyoneAnswers(gameId))
         return state.revealed||(state.selectedIds.some(id=>id in state.responses)&&!stillToAnswer(state,context?.players).length);
       // Gifts have no right answer; the game is over once every box is open.
       if(gameId==="mystery-gifts") return allOpened(state);
@@ -123,15 +133,16 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       if(Object.values(state.adjudication).includes("CORRECT")) return true;
       const item=itemFor(state);
       if(gameId==="spin-and-solve"&&item.word) return state.revealed||isComplete(item,state.revealedLetters);
-      return Object.values(state.responses).some(r=>isRight(item,r.value));
+      return contestantsRight(state).length>0;
     },
-    closingCue:gameId==="fastest-finger"?state=>Object.values(state.responses).some(r=>isRight(itemFor(state),r.value))?"correct":"buzzer"
+    closingCue:everyoneAnswers(gameId)?state=>Object.values(state.responses).some(r=>isRight(itemFor(state),r.value))?"correct":"buzzer"
       :gameId==="spin-and-solve"?state=>Object.values(state.adjudication).includes("CORRECT")||isComplete(itemFor(state),state.revealedLetters)?"correct":"buzzer":gameId==="mystery-gifts"?()=>"gift":undefined,
-    hasNextPrompt:gameId==="describe-the-word"?state=>!isLastTurn(state.turns):gameId==="mystery-gifts"?()=>false:gameId==="cup-balance-battle"?state=>!Object.values(state.adjudication).includes("CORRECT"):undefined,
+    hasNextPrompt:gameId==="describe-the-word"?state=>!isLastTurn(state.turns):gameId==="mystery-gifts"?()=>false
+      :gameId==="comeback-challenge"?state=>state.index+1<state.items.length&&state.selectedIds.some(id=>!contestantsRight(state).includes(id)):gameId==="cup-balance-battle"?state=>!Object.values(state.adjudication).includes("CORRECT"):undefined,
     scoreCue:scoreCue(gameId),
-    // The tallest tower has to be measured once the building stops.
+    // When the building, swinging or pumping stops, the host still has to judge who was best.
     // In Describe the Word the next describer has to come to the front first.
-    waitsForHost:state=>gameId==="cup-tower"||(gameId==="describe-the-word"&&!isLastTurn(state.turns)),
+    waitsForHost:state=>refereeEndsRound(gameId)||(gameId==="describe-the-word"&&!isLastTurn(state.turns)),
     winners:isPartyGame(gameId)?state=>Object.keys(state.adjudication).filter(id=>state.adjudication[id]==="CORRECT"):undefined,
     scorePlayerInput:(state,participantId,input,context)=>{
       const answer=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown})?.answer??(input as {choice?:unknown})?.choice??"");
@@ -146,8 +157,8 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       if(!correct) return {employeePoints:0,audiencePoints:0};
       const person=context.players.find(p=>p.id===participantId);
       if(gameId==="comeback-challenge") {
-        const alreadyCorrect=Object.entries(state.responses).some(([id,response])=>id!==participantId && [item.answer?.en,item.answer?.el].some(x=>normalize(x)===normalize(response.value)));
-        return {employeePoints:0,audiencePoints:0,reinstate:!alreadyCorrect && person?.competitionStatus==="ELIMINATED"};
+        const alreadyCorrect=contestantsRight(state).some(id=>id!==participantId);
+        return {employeePoints:0,audiencePoints:0,reinstate:isContestant(state,participantId) && !alreadyCorrect && person?.competitionStatus==="ELIMINATED"};
       }
       const selected=state.selectedIds.includes(participantId);
       // Same reward as the host's "Correct +100", given the moment the answer lands.
@@ -156,7 +167,9 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       if(gameId!=="fastest-finger"&&gameId!=="grand-final") return {employeePoints:0,audiencePoints:0};
       const elapsed=Math.max(0,context.now-(state.startedAt??context.now));
       const speed=Math.max(10,Math.round(100*(1-Math.min(1,elapsed/(meta.defaultDurationSec*1000))*.7)));
-      return person?.category==="EMPLOYEE"&&selected?{employeePoints:speed,audiencePoints:0}:{employeePoints:0,audiencePoints:10};
+      // The last stage of the final counts double, so nobody is out of reach before it.
+      const stakes=gameId==="grand-final"&&state.items.length>1&&state.index===state.items.length-1?2:1;
+      return person?.category==="EMPLOYEE"&&selected?{employeePoints:speed*stakes,audiencePoints:0}:{employeePoints:0,audiencePoints:10};
     },
     getPublicState:state=>{
       const item=itemFor(state);

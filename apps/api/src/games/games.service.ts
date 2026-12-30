@@ -197,7 +197,7 @@ export class GamesService {
         }
       }
     }
-    if (["knock-out", "back-in", "goal"].includes(type)) {
+    if (["knock-out", "back-in", "goal", "name-winner"].includes(type)) {
       if (r.moduleState === before)
         throw new BadRequestException("That player or team is not in play");
       if (type === "knock-out") r.cue = `out:${Date.now()}`;
@@ -375,10 +375,9 @@ export class GamesService {
         input.language ?? this.leastSelectedLanguage(candidates);
       candidates = candidates.filter((p) => p.language === preferred);
     }
-    const teamCount = Math.max(
-      2,
-      Math.min(candidates.length, input.teams ?? 2),
-    );
+    // A football table has two goals, so two teams.
+    const mostTeams = r.currentGame?.id === "ping-pong-football" ? 2 : candidates.length;
+    const teamCount = Math.max(2, Math.min(mostTeams, input.teams ?? 2));
     let count =
       r.selectionMode === "SINGLE"
         ? 1

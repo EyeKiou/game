@@ -1,4 +1,4 @@
-import { isQuestionClosed, refereeStyle } from "./games";
+import { isQuestionClosed, refereeEndsRound, refereeStyle } from "./games";
 import type { GameHostState } from "@gameon/types";
 
 export const showSteps = [
@@ -98,13 +98,19 @@ export function nextStep(game: GameHostState): NextStep {
             ? "The player picks a box on their phone, then you open it. Call the next player, or end the round when you like."
             : game.currentGame?.id === "find-it-first"
               ? "You are the referee. Tap the first player to bring the item, and the next challenge starts by itself."
-              : game.currentGame?.id === "cup-tower"
-                ? isQuestionClosed(game) && !game.moduleState.winnerIds?.length
-                  ? "Time is up. Check the towers, then tap the winner. No winner? Use Next challenge or End round."
-                  : "You are the referee. Tap the winner as soon as there is one, or check the towers when time runs out."
-                : refereeStyle(game.currentGame?.id ?? "")
-                  ? "You are the referee. The round ends by itself once there is a winner."
-                  : "Questions move on by themselves after a correct answer or when time runs out. The last one ends the round.",
+              : refereeEndsRound(game.currentGame?.id ?? "") &&
+                  game.currentGame?.id !== "cup-tower" &&
+                  isQuestionClosed(game) &&
+                  !game.moduleState.winnerIds?.length
+                ? "Time is up. Tap the winner, or use End round if there is none."
+                : game.currentGame?.id === "cup-tower"
+                  ? isQuestionClosed(game) &&
+                    !game.moduleState.winnerIds?.length
+                    ? "Time is up. Check the towers, then tap the winner. No winner? Use Next challenge or End round."
+                    : "You are the referee. Tap the winner as soon as there is one, or check the towers when time runs out."
+                  : refereeStyle(game.currentGame?.id ?? "")
+                    ? "You are the referee. The round ends by itself once there is a winner."
+                    : "Questions move on by themselves once they are answered or when time runs out. The last one ends the round.",
         requests: [advance],
       };
     case "ROUND_REVIEW":

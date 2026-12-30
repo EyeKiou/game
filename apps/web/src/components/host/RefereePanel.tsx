@@ -1,7 +1,12 @@
 import { Minus, Plus, Trophy, UserX } from "lucide-react";
 import { Avatar, Badge, Button, Notice, Select } from "@/components/ui";
 import type { Send } from "@/hooks/useHostRoom";
-import { countLabels, type refereeStyle } from "@/lib/games";
+import {
+  countLabels,
+  isQuestionClosed,
+  refereeEndsRound,
+  type refereeStyle,
+} from "@/lib/games";
 import { stageSides } from "@/lib/stageSides";
 import type { GameHostState } from "@gameon/types";
 
@@ -9,6 +14,14 @@ const hints = {
   race: "Tap the first player to finish. They get 100 points.",
   knockout: "Tap Out when a player is out. The last one left gets 100 points.",
   count: "Keep count as it happens. The first to finish gets 100 points.",
+};
+
+const timeUpHints = {
+  race: "Time is up. Tap whoever got closest, or end the round without a winner.",
+  knockout:
+    "Time is up. Play on until one is left, or tap the winner yourself.",
+  count:
+    "Time is up. Add anything that still counts, then tap the winner. A tie? Let them play one more point.",
 };
 
 /** The host's whistle for games played in the room: who finished, who is out, who scored. */
@@ -25,6 +38,9 @@ export function RefereePanel({
   const sides = stageSides(game);
   const winners = sides.filter((side) => side.won);
   const decided = winners.length > 0;
+  const timeIsUp =
+    !decided && refereeEndsRound(gameId) && isQuestionClosed(game);
+  const best = Math.max(0, ...sides.map((side) => side.goals));
   const host = (action: string, payload: object) =>
     void send("host-action", { action, payload });
   return (
@@ -37,9 +53,11 @@ export function RefereePanel({
         </Notice>
       ) : (
         <p className="text-sm text-muted">
-          {gameId === "cup-tower"
-            ? "Tap the player whose tower wins. They get 100 points."
-            : hints[style]}
+          {timeIsUp && gameId !== "cup-tower"
+            ? timeUpHints[style]
+            : gameId === "cup-tower"
+              ? "Tap the player whose tower wins. They get 100 points."
+              : hints[style]}
         </p>
       )}
       <ul className="grid gap-2">
@@ -57,6 +75,19 @@ export function RefereePanel({
               <Button
                 aria-label={`${side.name} is the winner`}
                 onClick={() => host("goal", { sideId: side.id })}
+              >
+                <Trophy size={16} aria-hidden /> Winner
+              </Button>
+            )}
+            {style !== "race" && timeIsUp && !side.out && (
+              <Button
+                variant={
+                  style === "count" && best > 0 && side.goals === best
+                    ? "primary"
+                    : "secondary"
+                }
+                aria-label={`${side.name} is the winner`}
+                onClick={() => host("name-winner", { sideId: side.id })}
               >
                 <Trophy size={16} aria-hidden /> Winner
               </Button>

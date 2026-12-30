@@ -15,7 +15,7 @@ const editable =
 const winnerScoring =
   "The winner gets 100 points. In teams, every member gets 100 and so does the team.";
 const timeUp =
-  "If time runs out first, nobody wins automatically. The host can still give points.";
+  "If time runs out first, the game waits for you to tap whoever did best.";
 const noHands = "No hands once the clock is running.";
 
 export const gameGuide: Record<string, GameGuide> = {
@@ -104,10 +104,13 @@ export const gameGuide: Record<string, GameGuide> = {
   },
   "grand-final": {
     prepare: ["Play it last, with your top scorers.", phones, editable],
-    rules: ["One answer per stage."],
+    rules: [
+      "One answer per stage.",
+      "A stage closes when every finalist has answered or time runs out.",
+    ],
     winning: "Finish with the highest score.",
     scoring:
-      "A correct answer earns finalists 30 to 100 points, more when it is fast.",
+      "A correct answer earns finalists 30 to 100 points, more when it is fast. The last stage counts double.",
   },
   "balloon-burst": {
     prepare: [
@@ -138,6 +141,7 @@ export const gameGuide: Record<string, GameGuide> = {
     rules: [
       "No hands on the cup.",
       "When your cup falls you are out of the round.",
+      "If the last two drop their cups together, both play on.",
     ],
     winning:
       "Be the last one still balancing. Instructions keep coming until there is a winner.",

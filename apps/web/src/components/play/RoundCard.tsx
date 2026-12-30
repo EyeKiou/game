@@ -120,6 +120,11 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
     view.winnerIds?.some((id) => id === participantId || id === game.team?.id)
   )
     return <Notice>{t.roundWon}</Notice>;
+  if (
+    view.gameId === "comeback-challenge" &&
+    !view.finalistIds?.includes(participantId)
+  )
+    return <Notice>{t.comebackOnly}</Notice>;
   if (isRoomGame(view.gameId)) return <Notice>{t.roomGame}</Notice>;
   if (view.turn && !view.secretWord) {
     const { ended, next, memberIds, giverName, sideName } = view.turn;
