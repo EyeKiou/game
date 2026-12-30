@@ -36,7 +36,7 @@ export default function GamePage({
   const steps = gameRules[game.id]?.en;
   const facts = [
     { Icon: Users, text: playerRange(game) },
-    { Icon: Clock, text: `${formatTime(game.defaultDurationSec)} per round` },
+    { Icon: Clock, text: game.defaultDurationSec ? `${formatTime(game.defaultDurationSec)} per round` : "No time limit" },
     { Icon: Languages, text: languageLabels[game.languageCompatibility] },
     ...(roundMusic[game.id]
       ? [{ Icon: Music, text: roundMusic[game.id]! }]

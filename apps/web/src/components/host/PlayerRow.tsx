@@ -158,7 +158,7 @@ export function PlayerRow({
     void send("score", { participantId: p.id, delta: 0, ...body });
   const eliminated = p.competitionStatus === "ELIMINATED";
   function scoreBySpeed() {
-    const duration = (game.currentGame?.defaultDurationSec ?? 30) * 1000;
+    const duration = (game.currentGame?.defaultDurationSec || 30) * 1000;
     const remaining = game.timer.endsAt
       ? Math.max(0, Date.parse(game.timer.endsAt) - Date.now())
       : 0;

@@ -39,6 +39,7 @@ const defaultLabels: Record<FieldKey | "prompt", string> = {
   taboo: "Taboo words",
   value: "Points",
   reward: "Prize",
+  again: "The player picks another box",
 };
 
 /** Every field one question needs for its game, laid out as a form. */
@@ -132,6 +133,21 @@ export function QuestionForm({
                 value={item.reward}
                 onChange={(v) => set("reward", v)}
               />
+            );
+          case "again":
+            return (
+              <label
+                key={key}
+                className="flex min-h-11 items-center gap-3 text-sm font-semibold"
+              >
+                <input
+                  type="checkbox"
+                  className="size-5 accent-brand"
+                  checked={!!item.again}
+                  onChange={(e) => set("again", e.target.checked)}
+                />
+                {label(key)}
+              </label>
             );
           case "taboo":
             return (

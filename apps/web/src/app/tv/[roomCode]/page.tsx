@@ -3,6 +3,7 @@ import {
   Bell,
   Check,
   Flag,
+  Gift,
   Goal,
   type LucideIcon,
   Music,
@@ -288,6 +289,7 @@ function GameTitle({ game }: { game: GamePublicState }) {
 const cueLooks: Array<[prefix: string, Icon: LucideIcon, label: string]> = [
   ["fanfare", PartyPopper, "Fanfare"],
   ["winner", Trophy, "We have a winner! · Έχουμε νικητή!"],
+  ["gift", Gift, "The box is open! · Το κουτί άνοιξε!"],
   ["goal", Goal, "Goal! · Γκολ!"],
   ["flip", Check, "Landed it! · Στάθηκε!"],
   ["point", Plus, "Got one! · Άλλο ένα!"],
@@ -305,7 +307,7 @@ function Cue({ cue }: { cue: string }) {
     cue.startsWith(prefix),
   ) ?? ["", Bell, "Buzzer"];
   // These arrive while the contestants fill the bottom of the screen, so they show up top.
-  const onTop = /^(winner|goal|flip|point|out):/.test(cue);
+  const onTop = /^(winner|gift|goal|flip|point|out):/.test(cue);
   return (
     <div
       role="status"

@@ -70,14 +70,15 @@ export function ControlBar({
           </b>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          {game.state === "ROUND_ACTIVE" && (
-            <Button
-              variant="quiet"
-              onClick={() => control(game.timer.paused ? "resume" : "pause")}
-            >
-              {game.timer.paused ? "Resume" : "Pause"}
-            </Button>
-          )}
+          {game.state === "ROUND_ACTIVE" &&
+            (game.timer.endsAt || game.timer.paused) && (
+              <Button
+                variant="quiet"
+                onClick={() => control(game.timer.paused ? "resume" : "pause")}
+              >
+                {game.timer.paused ? "Resume" : "Pause"}
+              </Button>
+            )}
           {game.currentGame && (
             <>
               {dialog}

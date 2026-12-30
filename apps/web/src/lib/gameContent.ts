@@ -19,6 +19,8 @@ export interface ContentItem {
   word?: Bilingual;
   value?: number;
   reward?: Bilingual;
+  /** Mystery Gifts: whoever opens this picks another box. */
+  again?: boolean;
 }
 
 export type FieldKey =
@@ -29,7 +31,8 @@ export type FieldKey =
   | "word"
   | "taboo"
   | "value"
-  | "reward";
+  | "reward"
+  | "again";
 
 export interface GameFields {
   /** Fields shown under the category and question, in this order. */
@@ -80,8 +83,12 @@ const gameFields: Record<string, GameFields> = {
   "bottle-flip": { fields: ["hint"], labels: { prompt: "Challenge" } },
   "ping-pong-football": { fields: ["hint"], labels: { prompt: "Challenge" } },
   "mystery-gifts": {
-    fields: ["reward"],
-    labels: { prompt: "Instruction", reward: "Prize behind the curtain" },
+    fields: ["reward", "value", "again"],
+    labels: {
+      prompt: "Instruction",
+      reward: "Prize in the box",
+      value: "Points added automatically",
+    },
   },
 };
 
@@ -246,6 +253,7 @@ export function cleanItem(item: ContentItem): ContentItem {
   if (blank(next.category)) delete next.category;
   if (blank(next.hint)) delete next.hint;
   if (blank(next.reward)) delete next.reward;
+  if (!next.again) delete next.again;
   if (blank(next.word)) delete next.word;
   if (!next.options && blank(next.answer)) delete next.answer;
   if (!next.image?.trim()) delete next.image;

@@ -82,7 +82,10 @@ function GameTile({
             <Users size={14} aria-hidden /> {playerRange(game)}
           </span>
           <span className="flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-1">
-            <Clock size={14} aria-hidden /> {game.defaultDurationSec} sec
+            <Clock size={14} aria-hidden />{" "}
+            {game.defaultDurationSec
+              ? `${game.defaultDurationSec} sec`
+              : "No time limit"}
           </span>
         </span>
       </span>

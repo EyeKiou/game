@@ -24,6 +24,7 @@ const cueSounds: Array<
 > = [
   ["fanfare", playFanfare],
   ["winner", playWinner],
+  ["gift", playWinner],
   ["goal", playGoal],
   ["flip", playFlip],
   ["point", playPoint],

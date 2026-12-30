@@ -154,17 +154,30 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
       </>
     );
   if (view.boxes) {
-    const chosen = view.finalistIds?.includes(participantId);
+    const { gift, reveal } = view;
+    const chosen = gift?.pickerId === participantId;
+    const canPick = chosen && !gift.done;
     return (
       <>
-        {!chosen && <Notice>{t.giftWait}</Notice>}
+        {reveal ? (
+          <Notice title={chosen ? t.giftYours : `${gift?.pickerName}:`}>
+            {reveal}
+          </Notice>
+        ) : chosen ? (
+          <Notice>{locked ? t.giftPicked : t.giftPick}</Notice>
+        ) : (
+          <Notice>
+            {gift?.pickerName} {t.giftWait}
+          </Notice>
+        )}
         <MysteryCurtainGrid
           boxes={view.boxes}
-          disabled={!chosen || locked || tooLate}
+          disabled={!canPick || locked}
           onSelect={(boxId) => void send({ boxId })}
         />
-        {chosen && tooLate && <Notice>{t.tooLate}</Notice>}
-        {failed && <ErrorText>{t.sendFailed}</ErrorText>}
+        {(status === "failed" || status === "refused") && (
+          <ErrorText>{t.sendFailed}</ErrorText>
+        )}
       </>
     );
   }

@@ -12,7 +12,7 @@ export function ResultsCard({ results }: { results: RoundResult[] }) {
   return (
     <Card
       title="Round results"
-      hint="Games you referee in the room. Undoing a win also removes it here."
+      hint="Games you referee in the room, and who won which gift. Undoing a win also removes it here."
     >
       <ol className="grid gap-2">
         {[...results].reverse().map((result) => (
@@ -36,6 +36,7 @@ export function ResultsCard({ results }: { results: RoundResult[] }) {
                 aria-label="Won"
               />
               {result.winners.join(", ")}
+              {result.prize && `: ${result.prize.en}`}
             </p>
             {result.losers.length > 0 && (
               <p className="text-sm text-muted">

@@ -90,7 +90,9 @@ export function GameCard({
           </li>
           <li className="flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-1">
             <Clock size={14} aria-hidden />
-            {formatTime(game.defaultDurationSec)}
+            {game.defaultDurationSec
+              ? formatTime(game.defaultDurationSec)
+              : "No time limit"}
           </li>
           {!compact && (
             <li className="flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-1">

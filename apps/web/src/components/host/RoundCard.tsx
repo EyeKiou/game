@@ -1,27 +1,27 @@
 import { useState } from "react";
 import { AdjudicationPanel } from "@/components/games/AdjudicationPanel";
 import { Button, Card, Input } from "@/components/ui";
+import type { ContentItem } from "@/lib/gameContent";
 import type { Send } from "@/hooks/useHostRoom";
 import {
   isAutoScored,
   isRoomGame,
   refereeStyle,
   roundActions,
-  type SampleWord,
 } from "@/lib/games";
 import type { GameHostState } from "@gameon/types";
 import { DescribePanel } from "./DescribePanel";
+import { GiftPanel } from "./GiftPanel";
 import { RefereePanel } from "./RefereePanel";
 
 type Bilingual = { en?: string; el?: string };
 /** The part of the server's private game state that the host sees. */
 type HostModule = {
   index: number;
-  items: Array<{ answer?: Bilingual } & SampleWord>;
+  items: ContentItem[];
   responses: Record<string, { value: string; submittedAt: number }>;
   adjudication: Record<string, "CORRECT" | "INCORRECT">;
-  claimedBoxIds: string[];
-  selectedBoxId?: string;
+  gifts?: { order: number[] };
 };
 
 export function RoundCard({
@@ -38,13 +38,13 @@ export function RoundCard({
   const item = module.items[module.index];
   const turn = game.moduleState.turn;
   // Describe the Word shows its word large, with the forbidden ones.
+  const { gift, boxes } = game.moduleState;
   const answer = turn ? undefined : (item?.answer ?? item?.word);
   const host = (action: string, payload?: unknown) =>
     void send("host-action", { action, payload });
   const style = refereeStyle(gameId);
   const decided = !!game.moduleState.winnerIds?.length;
-  const collectsAnswers =
-    !isRoomGame(gameId) && gameId !== "mystery-gifts" && !turn;
+  const collectsAnswers = !isRoomGame(gameId) && !gift && !turn;
   return (
     <Card
       title={game.moduleState.prompt}
@@ -61,12 +61,6 @@ export function RoundCard({
         {gameId === "spin-and-solve" && (
           <LetterForm onReveal={(letter) => host("letter", { letter })} />
         )}
-        {gameId === "mystery-gifts" && (
-          <RevealBox
-            module={module}
-            onReveal={(boxId) => host("reveal-box", { boxId })}
-          />
-        )}
         {roundActions[gameId]?.map(([action, label]) => (
           <Button key={action} disabled={decided} onClick={() => host(action)}>
             {label}
@@ -78,6 +72,23 @@ export function RoundCard({
           turn={turn}
           index={module.index}
           item={item}
+          playing={game.state === "ROUND_ACTIVE"}
+          onAction={host}
+        />
+      )}
+      {gift && boxes && (
+        <GiftPanel
+          gift={gift}
+          boxes={boxes}
+          items={module.items}
+          order={module.gifts?.order}
+          players={game.participantPrivateState.filter(
+            (p) =>
+              p.category === "EMPLOYEE" &&
+              p.status === "APPROVED" &&
+              p.competitionStatus === "ACTIVE" &&
+              p.connected,
+          )}
           playing={game.state === "ROUND_ACTIVE"}
           onAction={host}
         />
@@ -112,26 +123,6 @@ export function RoundCard({
         />
       )}
     </Card>
-  );
-}
-
-function RevealBox({
-  module,
-  onReveal,
-}: {
-  module: HostModule;
-  onReveal: (boxId: string) => void;
-}) {
-  const boxId = module.selectedBoxId;
-  const ready = !!boxId && !module.claimedBoxIds.includes(boxId);
-  return (
-    <Button
-      variant="primary"
-      disabled={!ready}
-      onClick={() => boxId && onReveal(boxId)}
-    >
-      {ready ? `Open box ${boxId}` : "Waiting for a player to pick a box"}
-    </Button>
   );
 }
 

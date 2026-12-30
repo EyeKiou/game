@@ -16,7 +16,16 @@ export interface SampleItem {
   word?: Bilingual;
   value?: number;
   reward?: Bilingual;
+  /** Mystery Gifts: whoever opens this picks another box. */
+  again?: boolean;
 }
+
+const gift = (en: string, el: string, effect?: Pick<SampleItem, "value" | "again">): SampleItem => ({
+  category: { en: "Mystery gift", el: "Μυστικό δώρο" },
+  prompt: { en: "Pick a box to reveal a surprise!", el: "Επιλέξτε ένα κουτί για να αποκαλύψετε την έκπληξη!" },
+  reward: { en, el },
+  ...effect,
+});
 
 export const gameContent: Record<string, SampleItem[]> = {
   "fastest-finger": [
@@ -68,10 +77,12 @@ export const gameContent: Record<string, SampleItem[]> = {
     {category:{en:"Comeback",el:"Επιστροφή"},prompt:{en:"What is the capital of Greece?",el:"Ποια είναι η πρωτεύουσα της Ελλάδας;"},options:{en:["Athens","Patras","Thessaloniki","Heraklion"],el:["Αθήνα","Πάτρα","Θεσσαλονίκη","Ηράκλειο"]},answer:{en:"Athens",el:"Αθήνα"},optionImages:["🏛️", "⚓", "🌉", "🏝️"]},
   ],
   "mystery-gifts": [
-    {category:{en:"Mystery gift",el:"Μυστικό δώρο"},prompt:{en:"Pick a curtain to reveal a surprise!",el:"Επιλέξτε ένα κουτί για να αποκαλύψετε την έκπληξη!"},reward:{en:"Christmas gift box",el:"Χριστουγεννιάτικο κουτί δώρου"}},
-    {category:{en:"Mystery gift",el:"Μυστικό δώρο"},prompt:{en:"Pick a curtain to reveal a surprise!",el:"Επιλέξτε ένα κουτί για να αποκαλύψετε την έκπληξη!"},reward:{en:"€50 voucher",el:"Κουπόνι αξίας 50€"}},
-    {category:{en:"Mystery gift",el:"Μυστικό δώρο"},prompt:{en:"Pick a curtain to reveal a surprise!",el:"Επιλέξτε ένα κουτί για να αποκαλύψετε την έκπληξη!"},reward:{en:"Second chance",el:"Δεύτερη ευκαιρία"}},
-    {category:{en:"Mystery gift",el:"Μυστικό δώρο"},prompt:{en:"Pick a curtain to reveal a surprise!",el:"Επιλέξτε ένα κουτί για να αποκαλύψετε την έκπληξη!"},reward:{en:"Bonus 500 points",el:"Μπόνους 500 βαθμοί"}},
+    gift("Christmas gift box","Χριστουγεννιάτικο κουτί δώρου"),
+    gift("€50 voucher","Κουπόνι αξίας 50€"),
+    gift("Second chance: pick again!","Δεύτερη ευκαιρία: διαλέξτε ξανά!",{again:true}),
+    gift("Bonus 100 points","Μπόνους 100 βαθμοί",{value:100}),
+    gift("Sing a Christmas song","Τραγουδήστε ένα χριστουγεννιάτικο τραγούδι"),
+    gift("Everyone applauds you!","Όλοι σας χειροκροτούν!"),
   ],
   "grand-final": [
     {category:{en:"Stage 1 · Speed",el:"Στάδιο 1 · Ταχύτητα"},prompt:{en:"How many days are in a leap year?",el:"Πόσες ημέρες έχει ένα δίσεκτο έτος;"},options:{en:["364","365","366","367"],el:["364","365","366","367"]},answer:{en:"366",el:"366"}},

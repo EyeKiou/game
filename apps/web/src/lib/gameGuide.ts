@@ -95,11 +95,12 @@ export const gameGuide: Record<string, GameGuide> = {
   "mystery-gifts": {
     prepare: ["Set the gifts in Setup, and have the real ones ready."],
     rules: [
-      "Only the selected player chooses a box.",
+      "One player at a time picks one box.",
+      "The gifts are mixed every time, so nobody knows which box is best.",
       "An opened box stays open.",
     ],
     winning: "Every box holds something. It comes down to luck.",
-    scoring: "The host hands out the gift or gives the points.",
+    scoring: "Bonus points are added automatically. The host hands out the real gifts.",
   },
   "grand-final": {
     prepare: ["Play it last, with your top scorers.", phones, editable],

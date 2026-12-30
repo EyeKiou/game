@@ -93,6 +93,16 @@ export interface WordTurnView {
   next?: { sideName?: string; giverName?: string };
   sides: Array<{ id: string; name?: string; words: number }>;
 }
+/** Mystery Gifts: who is picking. Holds nothing about the closed boxes. */
+export interface GiftView {
+  pickerId?: string;
+  pickerName: string;
+  /** This player opened a box, so the next one is up. */
+  done: boolean;
+  /** The open box was a second chance: the same player picks again. */
+  again: boolean;
+  step: number;
+}
 export interface PublicModuleView {
   gameId: string;
   category?: string;
@@ -111,6 +121,8 @@ export interface PublicModuleView {
   round?: number;
   boxes?: Array<{ id: string; label: string; claimed: boolean; selected: boolean }>;
   reveal?: string;
+  /** The Greek text, when the TV shows both. */
+  revealEl?: string;
   finalistIds?: string[];
   promptIndex?: number;
   /** Players knocked out of this round only; they stay in the show. */
@@ -122,6 +134,8 @@ export interface PublicModuleView {
   winnerIds?: string[];
   /** Describe the Word only. */
   turn?: WordTurnView;
+  /** Mystery Gifts only. */
+  gift?: GiftView;
 }
 export interface PlayerModuleView extends PublicModuleView {
   secretWord?: string;
@@ -174,6 +188,8 @@ export interface RoundResult {
   /** Names at the time, so the record survives players leaving. */
   winners: string[];
   losers: string[];
+  /** What the winner got, when it was a gift. */
+  prize?: Record<Language, string>;
   finishedAt: string;
 }
 export interface GameHostState extends GamePublicState {

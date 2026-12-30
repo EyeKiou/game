@@ -137,11 +137,13 @@ export function selectionModes(game: GameModuleMetadata) {
         : ["MULTI", "TEAMS"]
     : game.id === "describe-the-word"
       ? ["TEAMS", "MULTI"]
-      : game.maxPlayers === 2
-        ? ["DUEL"]
-        : game.maxPlayers > 12
-          ? ["ALL_EMPLOYEES", "MULTI", "TEAMS", "DUEL", "SINGLE"]
-          : ["MULTI", "TEAMS", "DUEL", "SINGLE"];
+      : game.id === "mystery-gifts"
+        ? ["SINGLE", "MULTI"]
+        : game.maxPlayers === 2
+          ? ["DUEL"]
+          : game.maxPlayers > 12
+            ? ["ALL_EMPLOYEES", "MULTI", "TEAMS", "DUEL", "SINGLE"]
+            : ["MULTI", "TEAMS", "DUEL", "SINGLE"];
   return modes
     .filter((mode) => mode !== "SINGLE" || game.minPlayers === 1)
     .map((value) => ({ value, label: selectionLabels[value] }));

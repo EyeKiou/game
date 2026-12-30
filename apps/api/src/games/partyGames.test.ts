@@ -8,7 +8,7 @@ import { GamesService } from "./games.service";
 const ids = ["balloon-burst", "balloon-battle", "cup-balance-battle", "toilet-paper-race", "ping-pong-football", "plate-wind", "waist-pendulum", "shake-the-box", "candy-cane-fishing", "elephant-bowling", "bottle-flip"];
 
 /** The real engine working on one room in memory, with nothing saved. */
-async function show(gameId: string, players: number, mode: "MULTI" | "DUEL" | "TEAMS" = "MULTI") {
+async function show(gameId: string, players: number, mode: "MULTI" | "DUEL" | "TEAMS" | "SINGLE" = "MULTI") {
   let timers!: Parameters<RoomsService["useTimers"]>[0];
   const rooms = { scope: () => scope, useTimers: (t: typeof timers) => (timers = t) } as unknown as RoomsService;
   const storage = { createRoom: async () => true } as unknown as StorageService;
@@ -370,4 +370,100 @@ test("Describe the Word has 40 words, each with three forbidden words that never
       expect(taboo![lang].join(" ").toLowerCase().split(" ")).not.toContain(word![lang].toLowerCase());
     }
   }
+});
+
+type Shown = Awaited<ReturnType<typeof show>>;
+const gifts = (s: Shown) => s.state().privateState.module as { gifts: { order: number[] }; items: (typeof gameContent)[string]; claimedBoxIds: string[] };
+/** The closed box that holds a gift of this kind. */
+const boxWith = (s: Shown, kind: "again" | "value" | "plain") => {
+  const { items, gifts: { order }, claimedBoxIds } = gifts(s);
+  return order.map((item, i) => ({ id: String(i + 1), item: items[item]! })).find(({ id, item }) =>
+    !claimedBoxIds.includes(id) && (kind === "plain" ? !item.again && !item.value : !!item[kind]))!.id;
+};
+const picker = (s: Shown) => s.state().moduleState.gift!.pickerId!;
+const pick = (s: Shown, boxId: string, id = picker(s)) => s.games.playerInput(s.code, id, { boxId });
+
+test("Mystery Gifts: one pick each, no clock, and bonus points and second chances work", async () => {
+  const s = await show("mystery-gifts", 3, "SINGLE");
+  const first = picker(s);
+  expect(s.state().timer.endsAt).toBeNull();
+  expect(() => pick(s, "1", s.people.find((id) => id !== first))).toThrow("Only the selected player");
+  expect(() => pick(s, "9")).toThrow("one of the boxes");
+
+  // The second chance keeps the turn, and the same phone may pick again.
+  const again = boxWith(s, "again");
+  pick(s, again);
+  expect(() => pick(s, boxWith(s, "value"))).toThrow("already picked");
+  expect(() => s.act("next-player")).toThrow("Open the chosen box first");
+  expect(s.state().moduleState.reveal).toBeUndefined();
+  s.act("reveal-box", { boxId: again });
+  expect(s.state().moduleState.gift).toMatchObject({ again: true, done: false });
+  expect(s.state().results).toEqual([]);
+
+  const bonus = boxWith(s, "value");
+  pick(s, bonus);
+  expect(s.state().moduleState.reveal).toBeUndefined();
+  s.act("reveal-box", { boxId: bonus });
+  s.act("reveal-box", { boxId: bonus });
+  expect(s.points(first)).toBe(100);
+  expect(s.state().moduleState).toMatchObject({ reveal: "Bonus 100 points", revealEl: "Μπόνους 100 βαθμοί", gift: { done: true } });
+  expect(s.games.playerState(s.code, first)!.moduleState.reveal).toBeTruthy();
+  expect(s.state().results).toMatchObject([{ winners: [expect.any(String)], losers: [], prize: { en: "Bonus 100 points" } }]);
+  expect(() => pick(s, boxWith(s, "plain"))).toThrow("already picked");
+  s.act("reveal-box", { boxId: boxWith(s, "plain") });
+  expect(gifts(s).claimedBoxIds).toHaveLength(2);
+
+  // Undo takes back the points and the record.
+  s.games.score(s.code, s.token, { action: "undo", delta: 0 });
+  expect(s.points(first)).toBe(0);
+  expect(s.state().results).toEqual([]);
+});
+
+test("Mystery Gifts: the next player is somebody new, opened boxes stay open, and the last box ends the game", async () => {
+  const s = await show("mystery-gifts", 6, "SINGLE");
+  const seen: string[] = [];
+  while (gifts(s).claimedBoxIds.length < 6) {
+    if (s.state().moduleState.gift!.done) {
+      const step = s.state().moduleState.gift!.step;
+      s.act("next-player", { step });
+      s.act("next-player", { step });
+      expect(s.state().moduleState.reveal).toBeUndefined();
+    }
+    if (seen.at(-1) !== picker(s)) seen.push(picker(s));
+    expect(s.state().selectedPlayers.map((p) => p.id)).toEqual([picker(s)]);
+    const box = s.state().moduleState.boxes!.find((b) => !b.claimed)!.id;
+    pick(s, box);
+    s.act("reveal-box", { boxId: box });
+  }
+  expect(new Set(seen).size).toBe(seen.length);
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
+  expect(s.state().results).toHaveLength(5);
+});
+
+test("Mystery Gifts: the host's own picks go in order, and the host can call a specific player", async () => {
+  const s = await show("mystery-gifts", 3);
+  const chosen = s.people.find((id) => id !== picker(s))!;
+  s.act("next-player", { participantId: chosen });
+  expect(picker(s)).toBe(chosen);
+  const left = s.people.filter((id) => id !== chosen);
+  s.gone(left[0]!);
+  s.act("next-player");
+  expect(picker(s)).toBe(left[1]);
+  s.act("next-player", { participantId: left[0] });
+  expect(picker(s)).not.toBe(left[0]);
+});
+
+test("Mystery Gifts are mixed, and only the host knows what is in a closed box", async () => {
+  const orders = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    const s = await show("mystery-gifts", 2, "SINGLE");
+    expect([...gifts(s).gifts.order].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    orders.add(gifts(s).gifts.order.join());
+    pick(s, "1");
+    const open = JSON.stringify([s.games.publicStateFor(s.code), ...s.people.map((id) => s.games.playerState(s.code, id))]);
+    for (const { reward } of gifts(s).items) for (const text of [reward!.en, reward!.el]) expect(open).not.toContain(text);
+    expect(open).not.toContain('"order"');
+  }
+  expect(orders.size).toBeGreaterThan(5);
 });

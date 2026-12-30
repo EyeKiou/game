@@ -27,7 +27,7 @@ test("Spin & Solve is solved when the last missing letter is found", () => {
   expect(m.isSolved!(m.onPlayerInput(state, "a", "s", context))).toBe(true);
 });
 
-test("Mystery Gifts never auto-advances", () => {
+test("picking a box does not end Mystery Gifts", () => {
   const m = moduleFor("mystery-gifts");
   expect(m.isSolved!(m.onPlayerInput(started("mystery-gifts"), "a", { boxId: "1" }, context))).toBe(false);
 });

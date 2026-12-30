@@ -2,7 +2,10 @@ import { MysteryCurtainGrid } from "@/components/games/MysteryCurtainGrid";
 import { PictureClue } from "@/components/games/PictureClue";
 import { QuestionLoading } from "@/components/games/QuestionLoading";
 import { WordPuzzleBoard } from "@/components/games/WordPuzzleBoard";
-import { OptionLetter, OptionPicture } from "@/components/games/MultipleChoicePad";
+import {
+  OptionLetter,
+  OptionPicture,
+} from "@/components/games/MultipleChoicePad";
 import { usePicturesReady } from "@/hooks/usePicturesReady";
 import { cx } from "@/lib/cx";
 import type { PublicModuleView } from "@gameon/types";
@@ -85,6 +88,11 @@ export function TvStage({ view }: { view: PublicModuleView }) {
         {view.reveal && !revealsOption && (
           <p className="animate-pop rounded-2xl bg-yellow px-6 py-4 text-center font-display text-tv-lg font-bold text-canvas shadow-[0_0_60px_rgb(255_216_77/35%)] motion-reduce:animate-none">
             {view.reveal}
+            {view.revealEl && view.revealEl !== view.reveal && (
+              <span className="block text-tv-md font-semibold">
+                {view.revealEl}
+              </span>
+            )}
           </p>
         )}
       </div>
