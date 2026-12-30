@@ -108,6 +108,8 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       :gameId==="spin-and-solve"?state=>Object.values(state.adjudication).includes("CORRECT")||isComplete(itemFor(state),state.revealedLetters)?"correct":"buzzer":undefined,
     hasNextPrompt:gameId==="cup-balance-battle"?state=>!Object.values(state.adjudication).includes("CORRECT"):undefined,
     scoreCue:scoreCue(gameId),
+    // The tallest tower has to be measured once the building stops.
+    waitsForHost:gameId==="cup-tower",
     winners:isPartyGame(gameId)?state=>Object.keys(state.adjudication).filter(id=>state.adjudication[id]==="CORRECT"):undefined,
     scorePlayerInput:(state,participantId,input,context)=>{
       const answer=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown})?.answer??(input as {choice?:unknown})?.choice??"");

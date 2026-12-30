@@ -36,6 +36,8 @@ export function playerRange({ minPlayers, maxPlayers }: GameModuleMetadata) {
 
 /** Played in the room, so phones have nothing to submit. */
 const partyGames: Record<string, "race" | "knockout" | "count"> = {
+  "find-it-first": "race",
+  "cup-tower": "race",
   "balloon-burst": "race",
   "toilet-paper-race": "race",
   "plate-wind": "race",
@@ -67,8 +69,7 @@ const counts: Record<
 export const countLabels = (gameId: string) =>
   counts[gameId] ?? { button: "Point", unit: "points" };
 
-const roomGames = ["find-it-first", "cup-tower", ...Object.keys(partyGames)];
-export const isRoomGame = (gameId: string) => roomGames.includes(gameId);
+export const isRoomGame = (gameId: string) => gameId in partyGames;
 
 /** The server scores these answers itself, so the host has nothing to mark. */
 const autoScoredGames = [

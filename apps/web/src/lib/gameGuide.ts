@@ -73,13 +73,14 @@ export const gameGuide: Record<string, GameGuide> = {
     ],
     rules: ["Walk safely, no pushing.", "Bring the item to the host."],
     winning: "Be the first to bring the right item.",
-    scoring: "The host gives the points.",
+    scoring: "Tap the winner of each challenge. They get 100 points.",
   },
   "cup-tower": {
     prepare: ["Give each contestant the same number of cups and a flat table."],
     rules: ["The tower has to stand until the host has checked it."],
     winning: "Finish the tower on the TV, or build the tallest one.",
-    scoring: "The host gives the points.",
+    scoring:
+      "Tap the winner of each challenge. They get 100 points. The game waits for you when time runs out.",
   },
   "comeback-challenge": {
     prepare: ["You need at least one eliminated player.", phones],

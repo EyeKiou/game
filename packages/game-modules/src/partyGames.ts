@@ -212,6 +212,8 @@ export const partyGames: Record<
  * at one: the first to finish.
  */
 const counters: Record<string, { target: number; cue: string }> = {
+  "find-it-first": { target: 1, cue: "point" },
+  "cup-tower": { target: 1, cue: "point" },
   "balloon-burst": { target: 1, cue: "point" },
   "toilet-paper-race": { target: 1, cue: "point" },
   "plate-wind": { target: 1, cue: "point" },
@@ -225,7 +227,9 @@ const counters: Record<string, { target: number; cue: string }> = {
 export const scoreCue = (gameId: string) => counters[gameId]?.cue;
 
 const knockoutGames = ["balloon-battle", "cup-balance-battle"];
-export const isPartyGame = (gameId: string) => gameId in partyGames;
+/** Games the host referees: everything above, Find It First and Cup Tower. */
+export const isPartyGame = (gameId: string) =>
+  gameId in counters || knockoutGames.includes(gameId);
 
 /** Where the prompts start or continue. Only Cup Balance Battle draws at random, never the same twice in a row. */
 export function partyPrompt(

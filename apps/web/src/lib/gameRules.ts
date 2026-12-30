@@ -66,12 +66,12 @@ export const gameRules: Record<string, Record<Language, string[]>> = {
     en: [
       "The TV shows something to find in the room.",
       "Put your phone down and go look for it.",
-      "Be the first to bring it to the host.",
+      "The first to bring it to the host earns 100 points.",
     ],
     el: [
       "Η τηλεόραση δείχνει τι πρέπει να βρείτε στον χώρο.",
       "Αφήστε το κινητό και ψάξτε το.",
-      "Φέρτε το πρώτοι στον παρουσιαστή.",
+      "Όποιος το φέρει πρώτος στον παρουσιαστή παίρνει 100 βαθμούς.",
     ],
   },
   "cup-tower": {

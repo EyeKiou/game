@@ -36,7 +36,11 @@ export function RefereePanel({
           Wrong player? Use Undo in Players, then give the points yourself.
         </Notice>
       ) : (
-        <p className="text-sm text-muted">{hints[style]}</p>
+        <p className="text-sm text-muted">
+          {gameId === "cup-tower"
+            ? "Tap the player whose tower wins. They get 100 points."
+            : hints[style]}
+        </p>
       )}
       <ul className="grid gap-2">
         {sides.map((side) => (
@@ -51,7 +55,7 @@ export function RefereePanel({
             {side.won && <Badge tone="success">Winner</Badge>}
             {style === "race" && !decided && (
               <Button
-                aria-label={`${side.name} finished first`}
+                aria-label={`${side.name} is the winner`}
                 onClick={() => host("goal", { sideId: side.id })}
               >
                 <Trophy size={16} aria-hidden /> Winner

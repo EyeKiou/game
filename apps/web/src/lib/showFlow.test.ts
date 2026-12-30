@@ -43,6 +43,26 @@ describe("nextStep", () => {
       ["toggle-leaderboard", "next-step"],
     );
   });
+  it("tells the host how to referee Find It First", () => {
+    const currentGame = { id: "find-it-first" } as GameHostState["currentGame"];
+    expect(
+      nextStep(game({ state: "ROUND_ACTIVE", currentGame })).hint,
+    ).toContain("Tap the first player");
+  });
+  it("asks the host to check the towers when Cup Tower runs out of time", () => {
+    const hint = (endsAt: string | null, winnerIds: string[]) =>
+      nextStep(
+        game({
+          state: "ROUND_ACTIVE",
+          currentGame: { id: "cup-tower" } as GameHostState["currentGame"],
+          timer: { endsAt, remainingMs: 0, paused: false },
+          moduleState: { gameId: "cup-tower", winnerIds },
+        }),
+      ).hint;
+    expect(hint(new Date().toISOString(), [])).toContain("You are the referee");
+    expect(hint(null, [])).toContain("Time is up");
+    expect(hint(null, ["a"])).not.toContain("Time is up");
+  });
   it("runs the audience vote before revealing the winner", () => {
     const last: Partial<GameHostState> = {
       state: "LEADERBOARD",

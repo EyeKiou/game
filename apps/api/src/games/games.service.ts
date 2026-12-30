@@ -221,7 +221,7 @@ export class GamesService {
     room.queue.push({ ...this.metadata(meta, room), queueId: randomUUID() });
     const defaults: Partial<Record<string, SelectionMode>> = {
       "fastest-finger": "ALL_EMPLOYEES", "picture-duel": "DUEL", "who-is-it": "ALL_EMPLOYEES", "spin-and-solve": "ALL_EMPLOYEES",
-      "describe-the-word": "TEAMS", "find-it-first": "DUEL", "cup-tower": "MULTI",
+      "describe-the-word": "TEAMS", "find-it-first": "MULTI", "cup-tower": "MULTI",
       "balloon-burst": "MULTI", "balloon-battle": "MULTI", "cup-balance-battle": "MULTI", "toilet-paper-race": "MULTI", "ping-pong-football": "DUEL",
       "plate-wind": "MULTI", "waist-pendulum": "MULTI", "shake-the-box": "MULTI", "candy-cane-fishing": "MULTI", "elephant-bowling": "MULTI", "bottle-flip": "MULTI",
       "comeback-challenge": "ALL_EMPLOYEES", "mystery-gifts": "SINGLE", "grand-final": "DUEL",
@@ -930,6 +930,7 @@ export class GamesService {
     // A gift box only has a prize once a player picks it, so there is nothing to show.
     if (r.currentGame.id !== "mystery-gifts")
       r.moduleState = module.onHostAction(r.moduleState, { type: "reveal" }, this.context(code, r));
+    if (module.waitsForHost) return;
     r.advance = {
       at: Date.now() + GamesService.ADVANCE_DELAY_MS,
       queueId: r.currentGame.queueId,

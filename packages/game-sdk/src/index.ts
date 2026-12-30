@@ -32,6 +32,8 @@ export interface GameModule<TState = unknown> extends GameModuleMetadata {
   isSolved?(state: TState, context?: GameContext): boolean;
   /** The TV cue when a prompt is finished, for games where that can happen without a correct answer. */
   closingCue?(state: TState): string;
+  /** When time runs out the host still has to pick the winner, so the engine waits instead of moving on. */
+  waitsForHost?: boolean;
   /** Overrides the engine's rule that a round ends after the last prompt. */
   hasNextPrompt?(state: TState): boolean;
   /** Player or team ids that won the round, for games the host referees in the room. */

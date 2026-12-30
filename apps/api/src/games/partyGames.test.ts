@@ -217,7 +217,73 @@ test("a counting game can be played in teams, and nonsense steps are refused", a
 });
 
 test("party actions do nothing in the other games", async () => {
-  const s = await show("cup-tower", 2);
+  const s = await show("describe-the-word", 2);
   expect(() => s.act("knock-out", { participantId: s.people[0] })).toThrow("not in play");
   expect(s.state().moduleState).not.toHaveProperty("winnerIds");
+});
+
+test("Find It First: one tap names the winner, and every challenge starts clean", async () => {
+  const s = await show("find-it-first", 4);
+  const [a, b] = s.people as [string, string];
+  const challenges = gameContent["find-it-first"]!.length;
+  expect(challenges).toBe(10);
+  s.act("goal", { sideId: a });
+  expect(s.state().cue).toMatch(/^winner:/);
+  expect(s.state().moduleState.winnerIds).toEqual([a]);
+  expect(() => s.act("goal", { sideId: b })).toThrow("not in play");
+  s.settle();
+  expect(s.state().moduleState).toMatchObject({ promptIndex: 1, winnerIds: [] });
+
+  // Nobody finds the second one.
+  s.timeUp();
+  s.settle();
+  expect(s.state().moduleState.promptIndex).toBe(2);
+  for (let i = 2; i < challenges; i++) {
+    expect(s.state().state).toBe("ROUND_ACTIVE");
+    s.act("goal", { sideId: b });
+    s.settle();
+  }
+  expect(s.state().state).toBe("LEADERBOARD");
+  expect([a, b].map(s.points)).toEqual([100, 800]);
+  expect(s.state().results).toHaveLength(9);
+  expect(s.state().results[0]).toMatchObject({ winners: ["P0"], losers: ["P1", "P2", "P3"] });
+});
+
+test("Find It First picks several players unless the host chooses otherwise", async () => {
+  const s = await show("find-it-first", 6);
+  expect(s.state().selectedPlayers).toHaveLength(6);
+  s.games.enqueue(s.code, s.token, "find-it-first");
+  expect(s.state().selectionMode).toBe("MULTI");
+});
+
+test("Cup Tower: the game waits after the buzzer until the host picks the tallest tower", async () => {
+  const s = await show("cup-tower", 3);
+  const [a, b] = s.people as [string, string];
+  // Someone finishes the first challenge in time.
+  s.act("goal", { sideId: a });
+  s.settle();
+  expect(s.state().moduleState).toMatchObject({ promptIndex: 1, winnerIds: [] });
+
+  s.timeUp();
+  expect(s.state().cue).toMatch(/^buzzer:/);
+  s.settle();
+  expect(s.state()).toMatchObject({ state: "ROUND_ACTIVE", timer: { endsAt: null }, moduleState: { promptIndex: 1 } });
+  s.act("goal", { sideId: b });
+  expect(s.state().cue).toMatch(/^winner:/);
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
+  expect([a, b].map(s.points)).toEqual([100, 100]);
+  expect(s.state().results.map((r) => r.winners)).toEqual([["P0"], ["P1"]]);
+});
+
+test("Cup Tower: with no winner the host moves on", async () => {
+  const s = await show("cup-tower", 2);
+  s.timeUp();
+  s.act("next-prompt");
+  expect(s.state().moduleState.promptIndex).toBe(1);
+  expect(s.state().timer.endsAt).not.toBeNull();
+  s.timeUp();
+  s.games.control(s.code, s.token, "next-step");
+  expect(s.state().state).toBe("ROUND_REVIEW");
+  expect(s.state().results).toEqual([]);
 });
