@@ -563,3 +563,42 @@ test("Mystery Gifts are mixed, and only the host knows what is in a closed box",
   }
   expect(orders.size).toBeGreaterThan(5);
 });
+
+test("Play again: the same game with players who have not been up yet, and scores are kept", async () => {
+  const s = await show("elephant-bowling", 6);
+  // Six players, but only four fit.
+  const first = s.state().selectedPlayers.map((p) => p.id);
+  expect(first).toHaveLength(4);
+  const again = () => s.games.control(s.code, s.token, "play-again");
+  expect(again).toThrow("Finish the round");
+  s.act("goal", { sideId: first[0], delta: 10 });
+  s.settle();
+  s.games.control(s.code, s.token, "toggle-leaderboard");
+  again();
+  expect(s.state()).toMatchObject({ state: "CONTESTANT_SELECTION", leaderboardVisible: false, spotlight: { active: true }, currentGame: { id: "elephant-bowling" } });
+  const second = s.state().selectedPlayers.map((p) => p.id);
+  expect(second).toHaveLength(4);
+  for (const id of s.people.filter((p) => !first.includes(p))) expect(second).toContain(id);
+  s.games.select(s.code, s.token, { action: "confirm" });
+  expect(s.state()).toMatchObject({ state: "ROUND_ACTIVE", moduleState: { winnerIds: [] } });
+  expect(s.state().moduleState.goals!.every((g) => g.count === 0)).toBe(true);
+  expect(s.points(first[0]!)).toBe(100);
+  expect(s.state().results).toHaveLength(1);
+  expect(s.state().queue).toHaveLength(1);
+});
+
+test("Play again keeps the teams format, and lets the host choose when too few players are left", async () => {
+  const s = await show("ping-pong-football", 4, "TEAMS");
+  const finish = () => {
+    s.act("goal", { sideId: s.state().teams[0]!.id, delta: 3 });
+    s.settle();
+  };
+  finish();
+  s.games.control(s.code, s.token, "play-again");
+  expect(s.state().teams).toHaveLength(2);
+  s.games.select(s.code, s.token, { action: "confirm" });
+  finish();
+  s.people.slice(1).forEach(s.gone);
+  s.games.control(s.code, s.token, "play-again");
+  expect(s.state()).toMatchObject({ state: "GAME_INTRO", selectedPlayers: [] });
+});

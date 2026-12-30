@@ -269,7 +269,7 @@ export class GamesService {
   control(code: string, token: string, action: string) {
     this.events.authorize(code, token);
     const r = this.room(code);
-    if (["start", "next-step", "next", "skip", "end"].includes(action)) r.advance = null;
+    if (["start", "next-step", "next", "skip", "end", "play-again"].includes(action)) r.advance = null;
     if (action === "start") {
       if (r.state !== "LOBBY")
         throw new BadRequestException("Return to the lobby before starting");
@@ -302,6 +302,8 @@ export class GamesService {
       this.nextStep(code, r);
       // The host ending a round early gets the same gong as a round that runs to the end.
       if (wasPlaying) r.cue = `round-end:${Date.now()}`;
+    } else if (action === "play-again") {
+      this.playAgain(code, token, r);
     } else if (action === "skip") {
       if (!r.queue.length)
         throw new BadRequestException("The playlist is empty");
@@ -884,6 +886,26 @@ export class GamesService {
     r.spotlight.active = false;
     r.selectedIds = [];
     if (r.currentGame) this.beginModule(code, r);
+  }
+  /** The same game once more. The fair order puts whoever has played least on stage. */
+  private playAgain(code: string, token: string, r: EngineRoom) {
+    if (r.state !== "LEADERBOARD" || !r.currentGame)
+      throw new BadRequestException("Finish the round before playing it again");
+    const again = { mode: r.selectionMode, count: r.selectedIds.length, teams: r.teams.length };
+    r.audienceVotingEnabled = false;
+    r.audienceRevealed = false;
+    r.leaderboardVisible = false;
+    r.state = "GAME_INTRO";
+    r.spotlight.active = false;
+    r.selectedIds = [];
+    this.beginModule(code, r);
+    try {
+      this.select(code, token, again);
+    } catch (error) {
+      if (!(error instanceof BadRequestException)) throw error;
+      // Too few players are here for the same format, so the host chooses.
+      r.state = "GAME_INTRO";
+    }
   }
   private nextStep(code: string, r: EngineRoom) {
     const next: Partial<Record<GameState, GameState>> = {

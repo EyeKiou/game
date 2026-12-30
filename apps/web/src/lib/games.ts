@@ -76,6 +76,10 @@ export const countLabels = (gameId: string) =>
 
 export const isRoomGame = (gameId: string) => gameId in partyGames;
 
+/** Worth a second round with new players. The quiz games would only repeat their questions. */
+export const canPlayAgain = (gameId: string) =>
+  isRoomGame(gameId) || gameId === "describe-the-word";
+
 /** The server scores these answers itself, so the host has nothing to mark. */
 const autoScoredGames = [
   "fastest-finger",

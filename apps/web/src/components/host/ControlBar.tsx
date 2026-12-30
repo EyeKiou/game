@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Check, LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle, RotateCcw } from "lucide-react";
 import { GameArt } from "@/components/games/GameArt";
 import { Button, useConfirm } from "@/components/ui";
 import type { Send } from "@/hooks/useHostRoom";
 import { useSecondsLeft } from "@/hooks/useSecondsLeft";
 import { cx } from "@/lib/cx";
-import { nextStep, showSteps } from "@/lib/showFlow";
+import { canPlayAgain } from "@/lib/games";
+import { nextStep, showSteps, type HostRequest } from "@/lib/showFlow";
 import type { GameHostState } from "@gameon/types";
 
 /** Always on screen: where the show is, and the one button that moves it on. */
@@ -22,9 +23,9 @@ export function ControlBar({
   const { step, label, hint, disabled, requests } = nextStep(game);
   const control = (action: string) => void send("control", { action });
 
-  async function advance() {
+  async function run(steps: HostRequest[]) {
     setBusy(true);
-    for (const [path, body] of requests) if (!(await send(path, body))) break;
+    for (const [path, body] of steps) if (!(await send(path, body))) break;
     setBusy(false);
   }
 
@@ -109,12 +110,25 @@ export function ControlBar({
               </Button>
             </>
           )}
+          {game.state === "LEADERBOARD" &&
+            game.currentGame &&
+            canPlayAgain(game.currentGame.id) && (
+              <Button
+                size="lg"
+                disabled={busy}
+                onClick={() =>
+                  void run([["control", { action: "play-again" }]])
+                }
+              >
+                <RotateCcw size={18} aria-hidden /> Play again, new players
+              </Button>
+            )}
           <Button
             variant="primary"
             size="lg"
             disabled={disabled || busy}
             aria-busy={busy}
-            onClick={() => void advance()}
+            onClick={() => void run(requests)}
           >
             {busy && (
               <LoaderCircle
