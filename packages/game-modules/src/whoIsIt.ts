@@ -1,13 +1,13 @@
 import type { SampleItem } from "./content";
 
 /**
- * Party Arena: one disguise per colleague, with three other colleagues as wrong answers.
+ * Party Arena: one character per colleague, with three other colleagues as wrong answers.
  * Pictures are in apps/web/public/games/who-is-it. Their names are random on purpose,
  * so a player who looks at the picture link cannot read the answer from it.
  */
 const guess=(file:string,en:string,el:string,optionsEn:string[],optionsEl:string[]):SampleItem=>({
   category:{en:"Party Arena",el:"Party Arena"},
-  prompt:{en:"Who is hiding behind this disguise?",el:"Ποιος κρύβεται πίσω από αυτή τη μεταμφίεση;"},
+  prompt:{en:"Who is this?",el:"Ποιος είναι;"},
   image:`/games/who-is-it/${file}`,
   options:{en:optionsEn,el:optionsEl},
   answer:{en,el},
