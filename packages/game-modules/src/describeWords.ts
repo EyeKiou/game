@@ -1,0 +1,65 @@
+import type { Bilingual, SampleItem } from "./content";
+
+const topics = {
+  christmas: { en: "Christmas", el: "Χριστούγεννα" },
+  food: { en: "Food", el: "Φαγητό" },
+  animals: { en: "Animals", el: "Ζώα" },
+  places: { en: "Places", el: "Μέρη" },
+  things: { en: "Things", el: "Πράγματα" },
+  work: { en: "Work", el: "Δουλειά" },
+  fun: { en: "Free time", el: "Ελεύθερος χρόνος" },
+} satisfies Record<string, Bilingual>;
+
+/** The word, then the three words nobody may say, in both languages. */
+const word = (topic: keyof typeof topics, en: string, el: string, tabooEn: string, tabooEl: string): SampleItem => ({
+  category: topics[topic],
+  prompt: {
+    en: "Describe the secret word without saying the taboo words.",
+    el: "Περιγράψτε τη μυστική λέξη χωρίς να πείτε τις απαγορευμένες λέξεις.",
+  },
+  word: { en, el },
+  taboo: { en: tabooEn.split(", "), el: tabooEl.split(", ") },
+});
+
+export const describeWords: SampleItem[] = [
+  word("christmas", "Snowman", "Χιονάνθρωπος", "snow, carrot, winter", "χιόνι, καρότο, χειμώνας"),
+  word("food", "Olive", "Ελιά", "oil, tree, green", "λάδι, δέντρο, πράσινη"),
+  word("places", "Island", "Νησί", "sea, beach, water", "θάλασσα, παραλία, νερό"),
+  word("animals", "Elephant", "Ελέφαντας", "big, trunk, grey", "μεγάλος, προβοσκίδα, γκρι"),
+  word("things", "Umbrella", "Ομπρέλα", "rain, wet, open", "βροχή, βρεγμένος, ανοίγω"),
+  word("work", "Meeting", "Σύσκεψη", "talk, room, team", "μιλάω, αίθουσα, ομάδα"),
+  word("fun", "Football", "Ποδόσφαιρο", "ball, goal, team", "μπάλα, γκολ, ομάδα"),
+  word("christmas", "Reindeer", "Τάρανδος", "Santa, sleigh, Rudolph", "Άγιος Βασίλης, έλκηθρο, Ρούντολφ"),
+  word("food", "Pizza", "Πίτσα", "cheese, Italy, slice", "τυρί, Ιταλία, κομμάτι"),
+  word("places", "Airport", "Αεροδρόμιο", "plane, fly, travel", "αεροπλάνο, πετάω, ταξίδι"),
+  word("animals", "Penguin", "Πιγκουίνος", "ice, bird, black", "πάγος, πουλί, μαύρο"),
+  word("things", "Mirror", "Καθρέφτης", "see, face, glass", "βλέπω, πρόσωπο, γυαλί"),
+  word("work", "Password", "Κωδικός", "computer, secret, login", "υπολογιστής, μυστικό, σύνδεση"),
+  word("fun", "Guitar", "Κιθάρα", "music, strings, play", "μουσική, χορδές, παίζω"),
+  word("christmas", "Gift", "Δώρο", "open, box, give", "ανοίγω, κουτί, δίνω"),
+  word("food", "Ice cream", "Παγωτό", "cold, summer, cone", "κρύο, καλοκαίρι, χωνάκι"),
+  word("places", "Hospital", "Νοσοκομείο", "doctor, sick, nurse", "γιατρός, άρρωστος, νοσοκόμα"),
+  word("animals", "Cat", "Γάτα", "dog, meow, pet", "σκύλος, νιάου, κατοικίδιο"),
+  word("things", "Toothbrush", "Οδοντόβουρτσα", "teeth, clean, morning", "δόντια, καθαρίζω, πρωί"),
+  word("work", "Holiday", "Διακοπές", "summer, work, travel", "καλοκαίρι, δουλειά, ταξίδι"),
+  word("fun", "Karaoke", "Καραόκε", "sing, microphone, song", "τραγουδάω, μικρόφωνο, τραγούδι"),
+  word("christmas", "Candle", "Κερί", "fire, light, wax", "φωτιά, φως, λιώνω"),
+  word("food", "Coffee", "Καφές", "drink, morning, cup", "πίνω, πρωί, φλιτζάνι"),
+  word("places", "Beach", "Παραλία", "sand, sea, swim", "άμμος, θάλασσα, κολυμπάω"),
+  word("animals", "Bee", "Μέλισσα", "honey, yellow, sting", "μέλι, κίτρινη, τσιμπάω"),
+  word("things", "Key", "Κλειδί", "door, lock, open", "πόρτα, κλειδαριά, ανοίγω"),
+  word("work", "Email", "Email", "send, computer, message", "στέλνω, υπολογιστής, μήνυμα"),
+  word("fun", "Cinema", "Σινεμά", "film, popcorn, screen", "ταινία, ποπ κορν, οθόνη"),
+  word("christmas", "Chimney", "Καμινάδα", "Santa, smoke, roof", "Άγιος Βασίλης, καπνός, στέγη"),
+  word("food", "Egg", "Αυγό", "chicken, breakfast, white", "κότα, πρωινό, άσπρο"),
+  word("places", "School", "Σχολείο", "teacher, children, learn", "δάσκαλος, παιδιά, μαθαίνω"),
+  word("animals", "Giraffe", "Καμηλοπάρδαλη", "neck, tall, Africa", "λαιμός, ψηλή, Αφρική"),
+  word("things", "Clock", "Ρολόι", "time, hour, wall", "χρόνος, ώρα, τοίχος"),
+  word("work", "Printer", "Εκτυπωτής", "paper, ink, office", "χαρτί, μελάνι, γραφείο"),
+  word("fun", "Dance", "Χορός", "music, move, party", "μουσική, κουνιέμαι, πάρτι"),
+  word("christmas", "Turkey", "Γαλοπούλα", "bird, eat, dinner", "πουλί, τρώω, δείπνο"),
+  word("food", "Honey", "Μέλι", "bee, sweet, yellow", "μέλισσα, γλυκό, κίτρινο"),
+  word("places", "Bridge", "Γέφυρα", "river, cross, road", "ποτάμι, περνάω, δρόμος"),
+  word("things", "Sunglasses", "Γυαλιά ηλίου", "eyes, summer, wear", "μάτια, καλοκαίρι, φοράω"),
+  word("fun", "Birthday", "Γενέθλια", "cake, candles, age", "τούρτα, κεράκια, ηλικία"),
+];

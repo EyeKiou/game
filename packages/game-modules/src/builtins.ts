@@ -1,6 +1,7 @@
 import type { GameModule } from "@gameon/game-sdk";
 import { gameContent, type SampleItem } from "./content";
 import { isComplete, isHit, letterOf, letterPoints, letterRefusal, maskPhrase, PHRASE_POINTS, WRONG_LETTER_WAIT_MS } from "./spinAndSolve";
+import { endTurn, isLastTurn, startTurns, turnView, wordAction, type WordSide, type WordTurns } from "./describeTheWord";
 import type { Language, Participant } from "@gameon/types";
 import { isPartyGame, partyAction, partyGames, partyPrompt, partyView, scoreCue } from "./partyGames";
 
@@ -19,6 +20,8 @@ export type ChallengeState = {
   items: SampleItem[];
   /** Spin & Solve: when each player may guess again after a wrong letter. */
   waits?: Record<string, number>;
+  /** Describe the Word: the teams and whose turn it is. */
+  turns?: WordTurns;
   /** Party games only. Rooms saved before these games existed do not have them. */
   sideIds?: string[];
   outIds?: string[];
@@ -52,6 +55,8 @@ function stillToAnswer(state: ChallengeState, players?: readonly Participant[]) 
     return !!person?.connected&&person.status!=="KICKED"&&person.status!=="REJECTED";
   });
 }
+/** Describe the Word starts somewhere new each time, so playing twice does not repeat the words. */
+function firstPrompt(gameId: string, count: number, random=0) { return gameId==="describe-the-word"?Math.floor(random*count):partyPrompt(gameId,count,null,random); }
 function initial(gameId: string): ChallengeState { return { gameId,startedAt:null,expired:false,index:0,revealed:false,selectedIds:[],revealedLetters:[],claimedBoxIds:[],responses:{},adjudication:{},items:gameContent[gameId] ?? [] }; }
 function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
   const meta = metadata[gameId];
@@ -61,7 +66,7 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
     onStart:(state,context)=>{
       const config=context.config as {items?:SampleItem[]}|undefined;
       const supplied=config?.items?.filter(x=>x && x.prompt && x.prompt.en && x.prompt.el);
-      return { ...initial(gameId),items:supplied?.length?supplied:gameContent[gameId]??[],startedAt:context.now,index:partyPrompt(gameId,supplied?.length?supplied.length:(gameContent[gameId]??[]).length,null,context.random) };
+      return { ...initial(gameId),items:supplied?.length?supplied:gameContent[gameId]??[],startedAt:context.now,index:firstPrompt(gameId,supplied?.length?supplied.length:(gameContent[gameId]??[]).length,context.random) };
     },
     onPlayerInput:(state,participantId,input,context)=>{
       const value=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown;letter?:unknown;boxId?:unknown})?.answer??(input as {choice?:unknown})?.choice??(input as {letter?:unknown})?.letter??(input as {boxId?:unknown})?.boxId??"");
@@ -75,13 +80,21 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       return {...state,responses};
     },
     refuseInput:gameId==="spin-and-solve"?(state,participantId,input,context)=>
-      letterRefusal(typeof input==="string"?input:String((input as {answer?:unknown})?.answer??""),state.revealedLetters,state.waits?.[participantId]??0,context.now):undefined,
-    onTimerExpire:state=>({...state,expired:true}),
+      letterRefusal(typeof input==="string"?input:String((input as {answer?:unknown})?.answer??""),state.revealedLetters,state.waits?.[participantId]??0,context.now):gameId==="describe-the-word"?()=>"Say it out loud. The host is listening":undefined,
+    onTimerExpire:(state,context)=>gameId==="describe-the-word"?endTurn(state,context):{...state,expired:true},
     onHostAction:(state,action,context)=>{
-      const payload=(action.payload??{}) as {participantIds?:string[];sideIds?:string[];participantId?:string;letter?:string;boxId?:string;correct?:boolean};
+      const payload=(action.payload??{}) as {participantIds?:string[];sideIds?:string[];sides?:Array<Omit<WordSide,"words">>;participantId?:string;letter?:string;boxId?:string;correct?:boolean};
       if(isPartyGame(gameId)) {
         const next=partyAction(gameId,state,action,context);
         if(next) return next;
+      }
+      if(gameId==="describe-the-word") {
+        const next=wordAction(state,action,context);
+        if(next) return next;
+        if(action.type==="selection-confirmed") {
+          const ids=payload.participantIds??[];
+          return {...state,selectedIds:ids,startedAt:context.now,turns:startTurns(payload.sides?.length?payload.sides:[{id:"all",memberIds:ids}],context)};
+        }
       }
       if(action.type==="selection-confirmed") return {...state,selectedIds:payload.participantIds??[],sideIds:payload.sideIds??payload.participantIds??[],startedAt:context.now};
       if(action.type==="next-prompt"||action.type==="next-image"||action.type==="next-stage") return {...state,index:(state.index+1)%Math.max(1,state.items.length),revealed:false,selectedBoxId:undefined,responses:{},adjudication:{},revealedLetters:[],waits:{},startedAt:context.now,expired:false};
@@ -89,7 +102,6 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       if(action.type==="reveal") return {...state,revealed:true};
       if(action.type==="letter"&&payload.letter) return {...state,revealedLetters:[...new Set([...state.revealedLetters,letterOf(payload.letter)])]};
       if(action.type==="adjudicate"&&payload.participantId) return {...state,adjudication:{...state.adjudication,[payload.participantId]:payload.correct?"CORRECT":"INCORRECT"}};
-      if(action.type==="correct-word"&&state.selectedIds[0]) return {...state,adjudication:{...state.adjudication,[state.selectedIds[0]]:"CORRECT"}};
       return state;
     },
     isSolved:(state,context)=>{
@@ -99,6 +111,8 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
         return state.revealed||(state.selectedIds.some(id=>id in state.responses)&&!stillToAnswer(state,context?.players).length);
       // Gifts have no right answer; the host moves on after each reveal.
       if(gameId==="mystery-gifts") return false;
+      // The words keep coming until the buzzer.
+      if(gameId==="describe-the-word") return false;
       if(Object.values(state.adjudication).includes("CORRECT")) return true;
       const item=itemFor(state);
       if(gameId==="spin-and-solve"&&item.word) return state.revealed||isComplete(item,state.revealedLetters);
@@ -106,10 +120,11 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
     },
     closingCue:gameId==="fastest-finger"?state=>Object.values(state.responses).some(r=>isRight(itemFor(state),r.value))?"correct":"buzzer"
       :gameId==="spin-and-solve"?state=>Object.values(state.adjudication).includes("CORRECT")||isComplete(itemFor(state),state.revealedLetters)?"correct":"buzzer":undefined,
-    hasNextPrompt:gameId==="cup-balance-battle"?state=>!Object.values(state.adjudication).includes("CORRECT"):undefined,
+    hasNextPrompt:gameId==="describe-the-word"?state=>!isLastTurn(state.turns):gameId==="cup-balance-battle"?state=>!Object.values(state.adjudication).includes("CORRECT"):undefined,
     scoreCue:scoreCue(gameId),
     // The tallest tower has to be measured once the building stops.
-    waitsForHost:gameId==="cup-tower",
+    // In Describe the Word the next describer has to come to the front first.
+    waitsForHost:state=>gameId==="cup-tower"||(gameId==="describe-the-word"&&!isLastTurn(state.turns)),
     winners:isPartyGame(gameId)?state=>Object.keys(state.adjudication).filter(id=>state.adjudication[id]==="CORRECT"):undefined,
     scorePlayerInput:(state,participantId,input,context)=>{
       const answer=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown})?.answer??(input as {choice?:unknown})?.choice??"");
@@ -148,14 +163,15 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
         image:item.image,hint:item.hint?.en,hintEl:item.hint?.el,puzzle,puzzleCategory:translated(item.category,"en"),
         stage:translated(item.category,"en"),round:state.index+1,
         boxes,reveal:publicReveal,
+        turn:gameId==="describe-the-word"?turnView(state):undefined,
         promptIndex:state.index,finalistIds:state.selectedIds,...partyView(gameId,state),
       };
     },
     getHostPrivateState:state=>state,
     getPlayerState:(state,participantId,language)=>{
-      const item=itemFor(state),secret=gameId==="describe-the-word"&&state.selectedIds[0]===participantId;
+      const item=itemFor(state),describing=gameId==="describe-the-word",secret=describing&&!state.expired&&state.turns?.giverId===participantId;
       return {
-        gameId:state.gameId,category:translated(item.category,language),prompt:translated(item.prompt,language),
+        gameId:state.gameId,category:translated(item.category,language),prompt:describing&&!secret?undefined:translated(item.prompt,language),turn:describing?turnView(state):undefined,
         options:item.options?.[language],optionImages:item.optionImages,image:item.image,hint:translated(item.hint,language),
         puzzle:state.gameId==="spin-and-solve"&&item.word?maskPhrase(item.word[language],state.revealedLetters):undefined,
         puzzleCategory:translated(item.category,language),stage:translated(item.category,language),round:state.index+1,

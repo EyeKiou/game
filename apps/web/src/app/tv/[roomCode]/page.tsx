@@ -22,6 +22,7 @@ import { ContestantBoard } from "@/components/tv/ContestantBoard";
 import { Leaderboard } from "@/components/tv/Leaderboard";
 import { PeopleWall } from "@/components/tv/PeopleWall";
 import { Podium } from "@/components/tv/Podium";
+import { TurnBoard } from "@/components/tv/TurnBoard";
 import { TvHeader } from "@/components/tv/TvHeader";
 import { TvLobby } from "@/components/tv/TvLobby";
 import { TvStage } from "@/components/tv/TvStage";
@@ -220,6 +221,8 @@ const Scene = memo(function Scene({
       <TvStage view={game.moduleState} />
       {refereeStyle(game.moduleState.gameId) ? (
         <ContestantBoard game={game} />
+      ) : game.moduleState.turn ? (
+        <TurnBoard turn={game.moduleState.turn} />
       ) : game.leaderboardVisible ? (
         <Leaderboard rows={game.leaderboard} limit={3} />
       ) : (

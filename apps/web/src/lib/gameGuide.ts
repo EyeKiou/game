@@ -61,10 +61,11 @@ export const gameGuide: Record<string, GameGuide> = {
     ],
     rules: [
       "Do not say the secret word or any forbidden word.",
-      "Teammates guess out loud.",
+      "Teammates guess out loud. Other teams stay quiet.",
+      "Each team gets two turns, with a new describer each time.",
     ],
     winning: "Guess more words than the other teams.",
-    scoring: "Each correct word earns 1 point.",
+    scoring: "Each correct word earns every member of the team 20 points.",
   },
   "find-it-first": {
     prepare: [

@@ -92,8 +92,9 @@ export function nextStep(game: GameHostState): NextStep {
       return {
         step: 1,
         label: "End round",
-        hint:
-          game.currentGame?.id === "find-it-first"
+        hint: game.moduleState?.turn
+          ? "Tap Correct or Skip as the team guesses. After the buzzer, call the next describer and start their turn."
+          : game.currentGame?.id === "find-it-first"
             ? "You are the referee. Tap the first player to bring the item, and the next challenge starts by itself."
             : game.currentGame?.id === "cup-tower"
               ? isQuestionClosed(game) && !game.moduleState.winnerIds?.length

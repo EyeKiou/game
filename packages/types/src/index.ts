@@ -76,6 +76,23 @@ export interface GameTimer {
   remainingMs: number;
   paused: boolean;
 }
+/** Whose turn it is in Describe the Word. Holds nothing secret. */
+export interface WordTurnView {
+  /** Counts from 1. */
+  number: number;
+  total: number;
+  sideId: string;
+  /** Absent when everyone plays together. */
+  sideName?: string;
+  memberIds: string[];
+  giverId: string;
+  giverName: string;
+  /** Time is up, and the host has not started the next turn yet. */
+  ended: boolean;
+  /** Absent on the last turn. The name is known once this turn has ended. */
+  next?: { sideName?: string; giverName?: string };
+  sides: Array<{ id: string; name?: string; words: number }>;
+}
 export interface PublicModuleView {
   gameId: string;
   category?: string;
@@ -103,6 +120,8 @@ export interface PublicModuleView {
   goalTarget?: number;
   /** The player or team that won this round. */
   winnerIds?: string[];
+  /** Describe the Word only. */
+  turn?: WordTurnView;
 }
 export interface PlayerModuleView extends PublicModuleView {
   secretWord?: string;

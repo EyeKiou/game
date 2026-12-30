@@ -76,14 +76,12 @@ export function TeamCard({
   team,
   teams,
   players,
-  showScore,
   send,
 }: {
   team: Team;
   teams: Team[];
   /** Everyone who may be on a team: approved players. */
   players: Participant[];
-  showScore: boolean;
   send: Send;
 }) {
   const [editing, setEditing] = useState(false);
@@ -106,12 +104,10 @@ export function TeamCard({
             {members.length} {members.length === 1 ? "player" : "players"}
           </p>
         </div>
-        {showScore && (
-          <span className="font-display text-2xl font-bold tabular-nums">
-            {team.score}
-            <span className="sr-only"> points</span>
-          </span>
-        )}
+        <span className="font-display text-2xl font-bold tabular-nums">
+          {team.score}
+          <span className="sr-only"> points</span>
+        </span>
       </div>
       {editing ? (
         <TeamEditor

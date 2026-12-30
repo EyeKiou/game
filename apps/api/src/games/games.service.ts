@@ -20,7 +20,7 @@ import {
   gameModules,
   type ChallengeState,
 } from "../../../../packages/game-modules/src";
-import { gameContent, type SampleItem } from "../../../../packages/game-modules/src";
+import { gameContent, WORD_POINTS, wordSide, type SampleItem } from "../../../../packages/game-modules/src";
 import { EventsService } from "../events/events.service";
 import { type RoomScope, RoomsService } from "../storage/rooms.service";
 import { StorageService } from "../storage/storage.service";
@@ -172,15 +172,16 @@ export class GamesService {
       if (r.moduleState.claimedBoxIds.includes(boxId)) throw new BadRequestException("That box has already been claimed");
       payload = { ...data, boxId };
     }
-    if (type === "correct-word") {
-      const firstId = r.selectedIds[0], person = this.events.competitionParticipants(code).find(p => p.id === firstId);
-      if (!person) throw new BadRequestException("Select a clue giver or team first");
-      const team = r.teams.find(t => t.participantIds.includes(person.id));
-      if (team) team.score += 1;
-      else this.events.updateCompetitionParticipant(code, person.id, { employeeScore: person.employeeScore + 1 });
-    }
+    const turnAction = ["correct-word", "skip-word", "next-turn"].includes(type);
+    if (turnAction && r.state !== "ROUND_ACTIVE")
+      throw new BadRequestException("The round is over");
     const before = r.moduleState;
     r.moduleState = module.onHostAction(before, { type, payload }, this.context(code, r));
+    // A second tap on the same button changes nothing, so it must not score or restart the clock.
+    if (turnAction && r.moduleState !== before) {
+      if (type === "correct-word") this.rewardWord(code, r, before);
+      if (type === "next-turn") this.startTimer(r);
+    }
     if (["knock-out", "back-in", "goal"].includes(type)) {
       if (r.moduleState === before)
         throw new BadRequestException("That player or team is not in play");
@@ -326,6 +327,9 @@ export class GamesService {
     if (input.action === "confirm") {
       if (r.state !== "CONTESTANT_SELECTION" || !r.selectedIds.length)
         throw new BadRequestException("Select contestants first");
+      const teams = r.selectionMode === "TEAMS" ? r.teams.filter((t) => t.participantIds.length) : [];
+      if (r.currentGame?.id === "describe-the-word" && teams.some((t) => t.participantIds.length < 2))
+        throw new BadRequestException("Every team needs at least two players: one describes and the others guess. With fewer people, choose Several players instead.");
       for (const id of r.selectedIds) {
         const p = this.events
           .competitionParticipants(code)
@@ -335,7 +339,7 @@ export class GamesService {
             timesSelected: p.timesSelected + 1,
           });
       }
-      this.applyModuleHostAction(code, r, { type: "selection-confirmed", payload: { participantIds: r.selectedIds, sideIds: r.selectionMode === "TEAMS" ? r.teams.map((t) => t.id) : r.selectedIds } });
+      this.applyModuleHostAction(code, r, { type: "selection-confirmed", payload: { participantIds: r.selectedIds, sideIds: r.selectionMode === "TEAMS" ? r.teams.map((t) => t.id) : r.selectedIds, sides: teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.participantIds })) } });
       r.spotlight.active = false;
       r.state = "ROUND_ACTIVE";
       this.startTimer(r);
@@ -587,6 +591,19 @@ export class GamesService {
       if (ids.has(p.id))
         this.events.updateCompetitionParticipant(code, p.id, { employeeScore: p.employeeScore + 100 });
     this.recordResult(code, r, ids);
+  }
+  /** Every member of the team that guessed scores, so the word counts towards the podium. */
+  private rewardWord(code: string, r: EngineRoom, before: ChallengeState) {
+    const side = wordSide(before);
+    if (!side) return;
+    this.rememberScores(code, r);
+    const team = r.teams.find((t) => t.id === side.id);
+    if (team) team.score += WORD_POINTS;
+    const members = team?.participantIds ?? side.memberIds;
+    for (const p of this.events.competitionParticipants(code))
+      if (members.includes(p.id))
+        this.events.updateCompetitionParticipant(code, p.id, { employeeScore: p.employeeScore + WORD_POINTS });
+    r.cue = `correct:${Date.now()}`;
   }
   private recordResult(code: string, r: EngineRoom, winnerIds: Set<string>) {
     if (!r.currentGame) return;
@@ -930,7 +947,7 @@ export class GamesService {
     // A gift box only has a prize once a player picks it, so there is nothing to show.
     if (r.currentGame.id !== "mystery-gifts")
       r.moduleState = module.onHostAction(r.moduleState, { type: "reveal" }, this.context(code, r));
-    if (module.waitsForHost) return;
+    if (module.waitsForHost?.(r.moduleState)) return;
     r.advance = {
       at: Date.now() + GamesService.ADVANCE_DELAY_MS,
       queueId: r.currentGame.queueId,
@@ -1004,6 +1021,7 @@ export class GamesService {
       ...pub,
       // The dashboard needs the scores even while the TV hides them.
       leaderboard: this.ranking(code),
+      teams: r.teams,
       queue: r.queue,
       privateState: {
         ...r.privateState,

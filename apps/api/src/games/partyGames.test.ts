@@ -40,7 +40,10 @@ async function show(gameId: string, players: number, mode: "MULTI" | "DUEL" | "T
     expect(timers.dueAt(scope)).toBeGreaterThan(Date.now());
     timers.run(code);
   };
-  return { games, code, token, people, act, state, points, settle, timeUp };
+  const gone = (id: string) => {
+    scope.event.participants.get(id)!.connected = false;
+  };
+  return { gone, games, code, token, people, act, state, points, settle, timeUp };
 }
 
 test("the catalog has each party game once, with limits, equipment and both languages", () => {
@@ -286,4 +289,85 @@ test("Cup Tower: with no winner the host moves on", async () => {
   s.games.control(s.code, s.token, "next-step");
   expect(s.state().state).toBe("ROUND_REVIEW");
   expect(s.state().results).toEqual([]);
+});
+
+test("Describe the Word: teams take turns, everyone in the team scores, and taps count once", async () => {
+  const s = await show("describe-the-word", 4, "TEAMS");
+  const phone = (id: string) => s.games.playerState(s.code, id)!.moduleState;
+  const givers = () => s.people.filter((id) => phone(id).secretWord);
+  const turn = () => s.state().moduleState.turn!;
+  const word = () => {
+    const { items, index } = s.state().privateState.module as { items: Array<{ word: { en: string; el: string } }>; index: number };
+    return { index, ...items[index]!.word };
+  };
+  const seen: string[] = [];
+  for (let n = 0; n < 4; n++) {
+    const team = s.state().teams[n % 2]!;
+    expect(turn()).toMatchObject({ number: n + 1, total: 4, sideId: team.id, ended: false });
+    expect(givers()).toEqual([turn().giverId]);
+    expect(team.participantIds).toContain(turn().giverId);
+    seen.push(turn().giverId);
+
+    // Only the describer and the host may know the word.
+    const { index, en, el } = word();
+    const others = [s.games.publicStateFor(s.code), ...s.people.filter((id) => id !== turn().giverId).map((id) => s.games.playerState(s.code, id))];
+    for (const text of [en, el]) expect(JSON.stringify(others)).not.toContain(text);
+
+    const before = s.points(team.participantIds[0]!);
+    s.act("correct-word", { index });
+    s.act("correct-word", { index });
+    s.act("skip-word", { index: word().index });
+    expect(team.participantIds.map(s.points)).toEqual([before + 20, before + 20]);
+    expect(word().index).toBe((index + 2) % 40);
+
+    s.timeUp();
+    expect(givers()).toEqual([]);
+    s.act("correct-word");
+    expect(s.points(team.participantIds[0]!)).toBe(before + 20);
+    if (n === 3) break;
+    s.settle();
+    expect(s.state().state).toBe("ROUND_ACTIVE");
+    const announced = turn().next!.giverName;
+    s.act("next-turn", { turn: n });
+    s.act("next-turn", { turn: n });
+    expect(turn().giverName).toBe(announced);
+    expect(s.state().timer.endsAt).not.toBeNull();
+  }
+  // Everybody described once.
+  expect(new Set(seen).size).toBe(4);
+  s.settle();
+  expect(s.state().state).toBe("LEADERBOARD");
+  expect(s.state().teams.map((t) => t.score)).toEqual([40, 40]);
+  expect(() => s.act("correct-word")).toThrow("round is over");
+  s.games.score(s.code, s.token, { action: "undo", delta: 0 });
+  expect(s.state().teams.map((t) => t.score)).toEqual([40, 20]);
+});
+
+test("Describe the Word: nobody types, and a describer who left is passed over", async () => {
+  const s = await show("describe-the-word", 3);
+  expect(s.state().moduleState.turn).toMatchObject({ total: 2, sides: [{ words: 0 }] });
+  const [a, b, c] = s.people as [string, string, string];
+  expect(() => s.games.playerInput(s.code, b, { answer: "Snowman" })).toThrow("out loud");
+  const first = s.state().moduleState.turn!.giverId;
+  s.timeUp();
+  const next = s.people.find((id) => s.state().participantPrivateState.find((p) => p.id === id)!.firstName === s.state().moduleState.turn!.next!.giverName)!;
+  s.gone(next);
+  s.act("next-turn");
+  expect([a, b, c].filter((id) => id !== first && id !== next)).toEqual([s.state().moduleState.turn!.giverId]);
+});
+
+test("Describe the Word needs two players in every team", async () => {
+  await expect(show("describe-the-word", 3, "TEAMS")).rejects.toThrow("at least two players");
+});
+
+test("Describe the Word has 40 words, each with three forbidden words that never include it", () => {
+  const items = gameContent["describe-the-word"]!;
+  expect(items).toHaveLength(40);
+  for (const lang of ["en", "el"] as const) {
+    expect(new Set(items.map((i) => i.word![lang])).size).toBe(40);
+    for (const { word, taboo } of items) {
+      expect(new Set(taboo![lang]).size, word![lang]).toBe(3);
+      expect(taboo![lang].join(" ").toLowerCase().split(" ")).not.toContain(word![lang].toLowerCase());
+    }
+  }
 });

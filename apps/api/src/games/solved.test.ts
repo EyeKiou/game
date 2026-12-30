@@ -19,13 +19,6 @@ test("the host marking a player correct solves the prompt", () => {
   expect(m.isSolved!(state)).toBe(true);
 });
 
-test("Describe the Word is solved by the host's correct-word button", () => {
-  const m = moduleFor("describe-the-word");
-  const chosen = m.onHostAction(started("describe-the-word"), { type: "selection-confirmed", payload: { participantIds: ["a"] } }, context);
-  expect(m.isSolved!(chosen)).toBe(false);
-  expect(m.isSolved!(m.onHostAction(chosen, { type: "correct-word" }, context))).toBe(true);
-});
-
 test("Spin & Solve is solved when the last missing letter is found", () => {
   const m = moduleFor("spin-and-solve");
   let state = started("spin-and-solve");

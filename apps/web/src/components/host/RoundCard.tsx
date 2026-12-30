@@ -7,15 +7,17 @@ import {
   isRoomGame,
   refereeStyle,
   roundActions,
+  type SampleWord,
 } from "@/lib/games";
 import type { GameHostState } from "@gameon/types";
+import { DescribePanel } from "./DescribePanel";
 import { RefereePanel } from "./RefereePanel";
 
 type Bilingual = { en?: string; el?: string };
 /** The part of the server's private game state that the host sees. */
 type HostModule = {
   index: number;
-  items: Array<{ answer?: Bilingual; word?: Bilingual }>;
+  items: Array<{ answer?: Bilingual } & SampleWord>;
   responses: Record<string, { value: string; submittedAt: number }>;
   adjudication: Record<string, "CORRECT" | "INCORRECT">;
   claimedBoxIds: string[];
@@ -34,12 +36,15 @@ export function RoundCard({
   const module = game.privateState.module as HostModule | undefined;
   if (!module) return null;
   const item = module.items[module.index];
-  const answer = item?.answer ?? item?.word;
+  const turn = game.moduleState.turn;
+  // Describe the Word shows its word large, with the forbidden ones.
+  const answer = turn ? undefined : (item?.answer ?? item?.word);
   const host = (action: string, payload?: unknown) =>
     void send("host-action", { action, payload });
   const style = refereeStyle(gameId);
   const decided = !!game.moduleState.winnerIds?.length;
-  const collectsAnswers = !isRoomGame(gameId) && gameId !== "mystery-gifts";
+  const collectsAnswers =
+    !isRoomGame(gameId) && gameId !== "mystery-gifts" && !turn;
   return (
     <Card
       title={game.moduleState.prompt}
@@ -68,6 +73,15 @@ export function RoundCard({
           </Button>
         ))}
       </div>
+      {turn && (
+        <DescribePanel
+          turn={turn}
+          index={module.index}
+          item={item}
+          playing={game.state === "ROUND_ACTIVE"}
+          onAction={host}
+        />
+      )}
       {style && <RefereePanel game={game} style={style} send={send} />}
       {collectsAnswers && (
         <AdjudicationPanel

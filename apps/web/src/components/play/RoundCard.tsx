@@ -79,9 +79,7 @@ export function RoundCard({ game, participantId, lang, onAnswer }: Props) {
           <p className="text-muted">{t.getReady}</p>
         </>
       )}
-      {asking && view.image && (
-        <PictureClue image={view.image} size="phone" />
-      )}
+      {asking && view.image && <PictureClue image={view.image} size="phone" />}
       {asking && view.hint && <p className="text-muted">{view.hint}</p>}
       {asking && view.puzzle && <WordPuzzleBoard puzzle={view.puzzle} />}
       {active && asking && (
@@ -123,6 +121,24 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
   )
     return <Notice>{t.roundWon}</Notice>;
   if (isRoomGame(view.gameId)) return <Notice>{t.roomGame}</Notice>;
+  if (view.turn && !view.secretWord) {
+    const { ended, next, memberIds, giverName, sideName } = view.turn;
+    if (ended)
+      return (
+        <Notice title={t.turnOver}>
+          {next?.giverName && `${t.nextDescriber}: ${next.giverName}`}
+        </Notice>
+      );
+    return memberIds.includes(participantId) ? (
+      <Notice title={t.guessAloud}>
+        {giverName} {t.isDescribing}
+      </Notice>
+    ) : (
+      <Notice title={`${t.turnOf} ${sideName ?? giverName}`}>
+        {t.listenOnly}
+      </Notice>
+    );
+  }
   if (view.secretWord)
     return (
       <>

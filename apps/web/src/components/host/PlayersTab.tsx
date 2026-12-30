@@ -163,9 +163,7 @@ export function PlayersTab({
           hint={
             !game.teams.length
               ? "Teams are made when you pick contestants in Teams mode, or make your own here."
-              : game.leaderboardVisible
-                ? undefined
-                : "Team points show while the leaderboard is on the TV."
+              : undefined
           }
           action={
             !creating &&
@@ -185,7 +183,6 @@ export function PlayersTab({
                     team={team}
                     teams={game.teams}
                     players={employees}
-                    showScore={game.leaderboardVisible}
                     send={sendGame}
                   />
                 ))}

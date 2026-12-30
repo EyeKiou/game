@@ -54,12 +54,12 @@ export const gameRules: Record<string, Record<Language, string[]>> = {
     en: [
       "One player gets a secret word on their phone.",
       "They describe it out loud without the forbidden words.",
-      "Teammates guess. Every correct word earns a point.",
+      "Teammates guess out loud. Every word before the buzzer earns the team 20 points each.",
     ],
     el: [
       "Ένας παίκτης βλέπει μια μυστική λέξη στο κινητό του.",
       "Την περιγράφει δυνατά χωρίς τις απαγορευμένες λέξεις.",
-      "Η ομάδα μαντεύει. Κάθε σωστή λέξη δίνει έναν βαθμό.",
+      "Η ομάδα μαντεύει δυνατά. Κάθε λέξη πριν το τέλος δίνει 20 βαθμούς σε κάθε παίκτη της.",
     ],
   },
   "find-it-first": {

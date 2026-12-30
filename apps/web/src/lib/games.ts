@@ -104,10 +104,6 @@ export const roundActions: Record<
     ["reveal", "Reveal solution"],
     ["next-prompt", "Next puzzle"],
   ],
-  "describe-the-word": [
-    ["correct-word", "Correct word (+1)"],
-    ["next-prompt", "Next word"],
-  ],
   "find-it-first": [["next-prompt", "Next challenge"]],
   "cup-tower": [["next-prompt", "Next challenge"]],
   "cup-balance-battle": [["next-prompt", "New instruction"]],
@@ -139,17 +135,24 @@ export function selectionModes(game: GameModuleMetadata) {
       : style === "knockout"
         ? ["MULTI"]
         : ["MULTI", "TEAMS"]
-    : game.maxPlayers === 2
-      ? ["DUEL"]
-      : game.maxPlayers > 12
-        ? ["ALL_EMPLOYEES", "MULTI", "TEAMS", "DUEL", "SINGLE"]
-        : ["MULTI", "TEAMS", "DUEL", "SINGLE"];
+    : game.id === "describe-the-word"
+      ? ["TEAMS", "MULTI"]
+      : game.maxPlayers === 2
+        ? ["DUEL"]
+        : game.maxPlayers > 12
+          ? ["ALL_EMPLOYEES", "MULTI", "TEAMS", "DUEL", "SINGLE"]
+          : ["MULTI", "TEAMS", "DUEL", "SINGLE"];
   return modes
     .filter((mode) => mode !== "SINGLE" || game.minPlayers === 1)
     .map((value) => ({ value, label: selectionLabels[value] }));
 }
 
 type Bilingual = { en?: string; el?: string };
+/** A secret word and the words nobody may say. */
+export type SampleWord = {
+  word?: Bilingual;
+  taboo?: { en?: string[]; el?: string[] };
+};
 const normalize = (text?: string) =>
   text?.normalize("NFKC").trim().toLocaleLowerCase();
 
