@@ -15,6 +15,7 @@ import { cx } from "@/lib/cx";
 import { isQuestionClosed, isRoomGame, stateLabels } from "@/lib/games";
 import { copy, Lang } from "@/lib/i18n";
 import type { GamePlayerState } from "@gameon/types";
+import { LetterPad } from "./LetterPad";
 import { AnswerForm } from "./AnswerForm";
 import { RoundTimer } from "./RoundTimer";
 
@@ -151,7 +152,18 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
       </>
     );
   }
-  const spelling = view.gameId === "spin-and-solve";
+  if (view.gameId === "spin-and-solve")
+    return isQuestionClosed(game) ? (
+      <Notice>{t.tooLate}</Notice>
+    ) : (
+      <LetterPad
+        puzzle={view.puzzle}
+        tried={view.triedLetters ?? []}
+        waitUntil={view.waitUntil}
+        lang={lang}
+        onSend={(answer) => onAnswer({ answer })}
+      />
+    );
   return (
     <>
       {view.options ? (
@@ -169,11 +181,10 @@ function Answer({ game, participantId, lang, onAnswer }: Props) {
         !locked &&
         !tooLate && (
           <>
-            {spelling && <p className="text-sm text-muted">{t.oneLetter}</p>}
             <AnswerForm
-              placeholder={spelling ? t.letterPlaceholder : t.answerPlaceholder}
+              placeholder={t.answerPlaceholder}
               submitLabel={t.submitAnswer}
-              maxLength={spelling ? 1 : 250}
+              maxLength={250}
               buzzer={view.gameId === "picture-duel"}
               onSubmit={(answer) => void send(answer)}
             />

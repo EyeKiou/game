@@ -41,13 +41,13 @@ export const gameRules: Record<string, Record<Language, string[]>> = {
   "spin-and-solve": {
     en: [
       "A phrase is hidden on the TV.",
-      "Send one letter to help uncover it.",
-      "Know the phrase? Tell the host.",
+      "Tap letters to uncover it. A wrong letter makes you wait 5 seconds.",
+      "Each letter you find earns points. Complete the phrase to win it.",
     ],
     el: [
       "Μια φράση είναι κρυμμένη στην τηλεόραση.",
-      "Στείλτε ένα γράμμα για να αποκαλυφθεί.",
-      "Βρήκατε τη φράση; Πείτε την στον παρουσιαστή.",
+      "Πατήστε γράμματα για να αποκαλυφθεί. Μετά από λάθος περιμένετε 5 δευτερόλεπτα.",
+      "Κάθε γράμμα που βρίσκετε δίνει βαθμούς. Συμπληρώστε τη φράση για να κερδίσετε.",
     ],
   },
   "describe-the-word": {

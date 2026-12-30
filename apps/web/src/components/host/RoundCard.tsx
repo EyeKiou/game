@@ -81,7 +81,8 @@ export function RoundCard({
                   !!letter.trim() &&
                   [item.word?.en, item.word?.el].some((word) =>
                     word
-                      ?.toLocaleUpperCase()
+                      ?.normalize("NFD")
+                      .toLocaleUpperCase()
                       .includes(letter.trim().toLocaleUpperCase()),
                   )
               : undefined

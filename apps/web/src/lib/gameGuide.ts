@@ -45,9 +45,14 @@ export const gameGuide: Record<string, GameGuide> = {
   },
   "spin-and-solve": {
     prepare: [phones, editable],
-    rules: ["One letter per player for each phrase."],
+    rules: [
+      "Send as many letters as you like.",
+      "A wrong letter makes that player wait 5 seconds.",
+      "Each letter can be tried once, whoever sends it.",
+    ],
     winning: "Send the letter that completes the phrase.",
-    scoring: "Completing the phrase earns 100 points.",
+    scoring:
+      "Each letter found earns contestants 10 points, and completing the phrase earns 100. Anyone else who completes it earns 10 audience points.",
   },
   "describe-the-word": {
     prepare: [

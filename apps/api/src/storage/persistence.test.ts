@@ -200,6 +200,28 @@ test("in Fastest Finger everyone who is right scores, and a pause costs nothing"
   expect(game.moduleState.reveal).toBe("Mistletoe");
 });
 
+test("in Spin & Solve players keep sending letters, and one letter sent twice at once counts once", async () => {
+  const [a, b] = [boot(), boot()];
+  const { code, people } = await round(a, 2, "spin-and-solve");
+  const [one, two] = people as [string, string];
+  const send = (app: App, id: string, answer: string) =>
+    app.rooms.write(code, () => app.games.playerInput(code, id, { answer }));
+  const same = await Promise.allSettled([send(a, one, "M"), send(b, two, "M")]);
+  expect(same.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+  await send(b, one, "E");
+  await send(a, one, "Z");
+  await expect(send(b, one, "R")).rejects.toThrow("Wait a moment");
+  for (const letter of "RYCHISTA") await send(a, two, letter);
+  await expect(send(a, two, "Q")).rejects.toThrow("closed");
+
+  const scores = (await lobby(b, code)).participants.map((p) => p.employeeScore);
+  // Nine letters at 10 points, and 100 for the last one.
+  expect(scores[0]! + scores[1]!).toBe(190);
+  const game = await b.rooms.read(code, () => b.games.publicStateFor(code));
+  expect(game.cue).toMatch(/^correct:/);
+  expect(game.moduleState.reveal).toBe("MERRY CHRISTMAS");
+});
+
 test("a round ends once, whoever asks first", async () => {
   const apps = [boot(), boot(), boot()];
   const { code } = await round(apps[0]!, 3);

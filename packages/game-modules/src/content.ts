@@ -37,6 +37,12 @@ export const gameContent: Record<string, SampleItem[]> = {
     {category:{en:"Christmas phrase",el:"Χριστουγεννιάτικη φράση"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"MERRY CHRISTMAS",el:"ΚΑΛΑ ΧΡΙΣΤΟΥΓΕΝΝΑ"},value:100},
     {category:{en:"Food",el:"Φαγητό"},prompt:{en:"Solve the hidden food",el:"Βρείτε το κρυφό φαγητό"},word:{en:"GINGERBREAD",el:"ΜΕΛΟΜΑΚΑΡΟΝΟ"},value:150},
     {category:{en:"Everyday",el:"Καθημερινότητα"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"TEAMWORK",el:"ΟΜΑΔΙΚΟΤΗΤΑ"},value:200},
+    {category:{en:"Christmas phrase",el:"Χριστουγεννιάτικη φράση"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"SILENT NIGHT",el:"ΑΓΙΑ ΝΥΧΤΑ"},value:100},
+    {category:{en:"Christmas phrase",el:"Χριστουγεννιάτικη φράση"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"SANTA CLAUS",el:"ΑΓΙΟΣ ΒΑΣΙΛΗΣ"},value:100},
+    {category:{en:"Christmas song",el:"Χριστουγεννιάτικο τραγούδι"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"JINGLE BELLS",el:"ΤΡΙΓΩΝΑ ΚΑΛΑΝΤΑ"},value:100},
+    {category:{en:"Work",el:"Δουλειά"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"COFFEE BREAK",el:"ΔΙΑΛΕΙΜΜΑ ΓΙΑ ΚΑΦΕ"},value:100},
+    {category:{en:"Celebration",el:"Γιορτή"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"PARTY TIME",el:"ΩΡΑ ΓΙΑ ΠΑΡΤΙ"},value:100},
+    {category:{en:"New Year",el:"Πρωτοχρονιά"},prompt:{en:"Solve the hidden phrase",el:"Βρείτε την κρυφή φράση"},word:{en:"HAPPY NEW YEAR",el:"ΚΑΛΗ ΧΡΟΝΙΑ"},value:100},
   ],
   "describe-the-word": [
     {category:{en:"Christmas",el:"Χριστούγεννα"},prompt:{en:"Describe the secret word without saying the taboo words.",el:"Περιγράψτε τη μυστική λέξη χωρίς να πείτε τις απαγορευμένες λέξεις."},word:{en:"Snowman",el:"Χιονάνθρωπος"},taboo:{en:["snow","carrot","winter"],el:["χιόνι","καρότο","χειμώνας"]}},

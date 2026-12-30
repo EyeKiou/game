@@ -108,6 +108,10 @@ export interface PlayerModuleView extends PublicModuleView {
   secretWord?: string;
   taboo?: string[];
   submitted?: boolean;
+  /** Spin & Solve: letters nobody can send again, right or wrong. */
+  triedLetters?: string[];
+  /** Spin & Solve: when this player may guess again after a wrong letter. */
+  waitUntil?: number;
 }
 export interface GamePublicState {
   state: GameState;

@@ -24,6 +24,8 @@ export interface GameModule<TState = unknown> extends GameModuleMetadata {
     input: unknown,
     context: GameContext,
   ): TState;
+  /** Why this input does not count, or nothing when it does. Without it, players get one answer per prompt. */
+  refuseInput?(state: TState, participantId: string, input: unknown, context: GameContext): string | undefined;
   onTimerExpire(state: TState, context: GameContext): TState;
   onHostAction(state: TState, action: GameAction, context: GameContext): TState;
   /** True once the current prompt is finished, usually by a correct answer; the engine then moves on to the next one. */

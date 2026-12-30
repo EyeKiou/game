@@ -48,12 +48,3 @@ test("a correct Picture Duel answer scores 100 for a selected employee", () => {
   expect(m.scorePlayerInput!(chosen, "a", { answer: "japan" }, scoring).employeePoints).toBe(100);
   expect(m.scorePlayerInput!(chosen, "a", { answer: "China" }, scoring).employeePoints).toBe(0);
 });
-
-test("only the letter that completes the Spin & Solve phrase scores", () => {
-  const m = moduleFor("spin-and-solve");
-  let state = m.onHostAction(started("spin-and-solve"), { type: "selection-confirmed", payload: { participantIds: ["a"] } }, context);
-  for (const letter of "MERYCHIT") state = m.onHostAction(state, { type: "letter", payload: { letter } }, context);
-  expect(m.scorePlayerInput!(state, "a", "a", scoring).employeePoints).toBe(0);
-  state = m.onHostAction(state, { type: "letter", payload: { letter: "A" } }, context);
-  expect(m.scorePlayerInput!(state, "a", "s", scoring).employeePoints).toBe(100);
-});

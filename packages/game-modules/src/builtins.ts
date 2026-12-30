@@ -1,5 +1,6 @@
 import type { GameModule } from "@gameon/game-sdk";
 import { gameContent, type SampleItem } from "./content";
+import { isComplete, isHit, letterOf, letterPoints, letterRefusal, maskPhrase, PHRASE_POINTS, WRONG_LETTER_WAIT_MS } from "./spinAndSolve";
 import type { Language, Participant } from "@gameon/types";
 import { isPartyGame, partyAction, partyGames, partyPrompt, partyView, scoreCue } from "./partyGames";
 
@@ -16,6 +17,8 @@ export type ChallengeState = {
   responses: Record<string, { value: string; submittedAt: number }>;
   adjudication: Record<string, "CORRECT" | "INCORRECT">;
   items: SampleItem[];
+  /** Spin & Solve: when each player may guess again after a wrong letter. */
+  waits?: Record<string, number>;
   /** Party games only. Rooms saved before these games existed do not have them. */
   sideIds?: string[];
   outIds?: string[];
@@ -26,7 +29,7 @@ const metadata = {
   "fastest-finger": { title:{en:"Fastest Finger",el:"Το Πιο Γρήγορο Δάχτυλο"},description:{en:"Everyone answers bilingual questions simultaneously.",el:"Όλοι απαντούν ταυτόχρονα σε δίγλωσσες ερωτήσεις."},type:"digital",languageCompatibility:"parallel_bilingual",defaultDurationSec:30,supportsAudienceVoting:true,minPlayers:1,maxPlayers:100 },
   "picture-duel": { title:{en:"Picture Duel",el:"Μονομαχία Εικόνων"},description:{en:"Two contestants identify a sequence of visual prompts.",el:"Δύο παίκτες αναγνωρίζουν μια σειρά εικόνων."},type:"digital",languageCompatibility:"all",defaultDurationSec:45,supportsAudienceVoting:true,minPlayers:2,maxPlayers:2 },
   "who-is-it": { title:{en:"Who Is It?",el:"Ποιος Είναι;"},description:{en:"Guess a person or character from a photo and clue.",el:"Μαντέψτε πρόσωπο ή χαρακτήρα από φωτογραφία και στοιχείο."},type:"digital",languageCompatibility:"parallel_bilingual",defaultDurationSec:30,supportsAudienceVoting:true,minPlayers:1,maxPlayers:100 },
-  "spin-and-solve": { title:{en:"Spin & Solve",el:"Γύρισε και Λύσε"},description:{en:"Reveal a hidden phrase letter by letter.",el:"Αποκαλύψτε μια κρυφή φράση γράμμα προς γράμμα."},type:"hybrid",languageCompatibility:"parallel_bilingual",defaultDurationSec:60,supportsAudienceVoting:true,minPlayers:1,maxPlayers:12 },
+  "spin-and-solve": { title:{en:"Spin & Solve",el:"Γύρισε και Λύσε"},description:{en:"Reveal a hidden phrase letter by letter.",el:"Αποκαλύψτε μια κρυφή φράση γράμμα προς γράμμα."},type:"hybrid",languageCompatibility:"parallel_bilingual",defaultDurationSec:60,supportsAudienceVoting:true,minPlayers:1,maxPlayers:100 },
   "describe-the-word": { title:{en:"Describe the Word",el:"Περιέγραψε τη Λέξη"},description:{en:"A clue giver describes a secret word to teammates.",el:"Ένας παίκτης περιγράφει τη μυστική λέξη στην ομάδα."},type:"physical",languageCompatibility:"same_language_only",defaultDurationSec:60,supportsAudienceVoting:true,minPlayers:2,maxPlayers:12 },
   "find-it-first": { title:{en:"Find It First",el:"Βρες το Πρώτος"},description:{en:"Contestants race to find a room item.",el:"Οι παίκτες τρέχουν να βρουν ένα αντικείμενο στον χώρο."},type:"physical",languageCompatibility:"all",defaultDurationSec:45,supportsAudienceVoting:true,minPlayers:1,maxPlayers:6 },
   "cup-tower": { title:{en:"Cup Tower",el:"Πύργος από Ποτήρια"},description:{en:"Build the tallest stable cup tower against the clock.",el:"Χτίστε τον ψηλότερο σταθερό πύργο από ποτήρια με χρονόμετρο."},type:"physical",languageCompatibility:"all",defaultDurationSec:60,supportsAudienceVoting:true,minPlayers:2,maxPlayers:4 },
@@ -64,9 +67,15 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       const value=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown;letter?:unknown;boxId?:unknown})?.answer??(input as {choice?:unknown})?.choice??(input as {letter?:unknown})?.letter??(input as {boxId?:unknown})?.boxId??"");
       const responses={...state.responses,[participantId]:{value:value.slice(0,250),submittedAt:context.now}};
       if(gameId==="mystery-gifts") return {...state,responses,selectedBoxId:value};
-      if(gameId==="spin-and-solve" && value) return {...state,responses,revealedLetters:[...new Set([...state.revealedLetters,value.toLocaleUpperCase().slice(0,1)])]};
+      if(gameId==="spin-and-solve" && value) {
+        const letter=letterOf(value);
+        const waits=isHit(itemFor(state),letter)?state.waits:{...state.waits,[participantId]:context.now+WRONG_LETTER_WAIT_MS};
+        return {...state,responses,waits,revealedLetters:[...new Set([...state.revealedLetters,letter])]};
+      }
       return {...state,responses};
     },
+    refuseInput:gameId==="spin-and-solve"?(state,participantId,input,context)=>
+      letterRefusal(typeof input==="string"?input:String((input as {answer?:unknown})?.answer??""),state.revealedLetters,state.waits?.[participantId]??0,context.now):undefined,
     onTimerExpire:state=>({...state,expired:true}),
     onHostAction:(state,action,context)=>{
       const payload=(action.payload??{}) as {participantIds?:string[];sideIds?:string[];participantId?:string;letter?:string;boxId?:string;correct?:boolean};
@@ -75,10 +84,10 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
         if(next) return next;
       }
       if(action.type==="selection-confirmed") return {...state,selectedIds:payload.participantIds??[],sideIds:payload.sideIds??payload.participantIds??[],startedAt:context.now};
-      if(action.type==="next-prompt"||action.type==="next-image"||action.type==="next-stage") return {...state,index:(state.index+1)%Math.max(1,state.items.length),revealed:false,selectedBoxId:undefined,responses:{},adjudication:{},revealedLetters:[],startedAt:context.now,expired:false};
+      if(action.type==="next-prompt"||action.type==="next-image"||action.type==="next-stage") return {...state,index:(state.index+1)%Math.max(1,state.items.length),revealed:false,selectedBoxId:undefined,responses:{},adjudication:{},revealedLetters:[],waits:{},startedAt:context.now,expired:false};
       if(action.type==="reveal-box"&&payload.boxId) return {...state,index:Math.max(0,Number(payload.boxId)-1)%Math.max(1,state.items.length),revealed:true,claimedBoxIds:[...new Set([...state.claimedBoxIds,payload.boxId])]};
       if(action.type==="reveal") return {...state,revealed:true};
-      if(action.type==="letter"&&payload.letter) return {...state,revealedLetters:[...new Set([...state.revealedLetters,payload.letter.toLocaleUpperCase()])]};
+      if(action.type==="letter"&&payload.letter) return {...state,revealedLetters:[...new Set([...state.revealedLetters,letterOf(payload.letter)])]};
       if(action.type==="adjudicate"&&payload.participantId) return {...state,adjudication:{...state.adjudication,[payload.participantId]:payload.correct?"CORRECT":"INCORRECT"}};
       if(action.type==="correct-word"&&state.selectedIds[0]) return {...state,adjudication:{...state.adjudication,[state.selectedIds[0]]:"CORRECT"}};
       return state;
@@ -92,25 +101,23 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       if(gameId==="mystery-gifts") return false;
       if(Object.values(state.adjudication).includes("CORRECT")) return true;
       const item=itemFor(state);
-      if(gameId==="spin-and-solve"&&item.word){
-        const solved=(word:string)=>[...word].every(c=>c===" "||state.revealedLetters.includes(c.toLocaleUpperCase()));
-        return solved(item.word.en)||solved(item.word.el);
-      }
+      if(gameId==="spin-and-solve"&&item.word) return state.revealed||isComplete(item,state.revealedLetters);
       return Object.values(state.responses).some(r=>isRight(item,r.value));
     },
-    closingCue:gameId==="fastest-finger"?state=>Object.values(state.responses).some(r=>isRight(itemFor(state),r.value))?"correct":"buzzer":undefined,
+    closingCue:gameId==="fastest-finger"?state=>Object.values(state.responses).some(r=>isRight(itemFor(state),r.value))?"correct":"buzzer"
+      :gameId==="spin-and-solve"?state=>Object.values(state.adjudication).includes("CORRECT")||isComplete(itemFor(state),state.revealedLetters)?"correct":"buzzer":undefined,
     hasNextPrompt:gameId==="cup-balance-battle"?state=>!Object.values(state.adjudication).includes("CORRECT"):undefined,
     scoreCue:scoreCue(gameId),
     winners:isPartyGame(gameId)?state=>Object.keys(state.adjudication).filter(id=>state.adjudication[id]==="CORRECT"):undefined,
     scorePlayerInput:(state,participantId,input,context)=>{
       const answer=typeof input==="string"?input:String((input as {answer?:unknown;choice?:unknown})?.answer??(input as {choice?:unknown})?.choice??"");
       const item=itemFor(state);
-      let correct=!!item.answer && [item.answer.en,item.answer.el].some(x=>normalize(x)===normalize(answer));
-      if(gameId==="spin-and-solve"&&item.word){
-        // The letter that completes the phrase wins it.
-        const complete=(letters:string[])=>[item.word!.en,item.word!.el].some(word=>[...word].every(c=>c===" "||letters.includes(c.toLocaleUpperCase())));
-        const letter=answer.trim().toLocaleUpperCase().slice(0,1);
-        correct=!!letter&&!complete(state.revealedLetters)&&complete([...state.revealedLetters,letter]);
+      const correct=!!item.answer && [item.answer.en,item.answer.el].some(x=>normalize(x)===normalize(answer));
+      if(gameId==="spin-and-solve"){
+        // Contestants score every letter they find. The one that completes the phrase wins it.
+        const points=letterPoints(item,state.revealedLetters,answer);
+        const contestant=context.players.find(p=>p.id===participantId)?.category==="EMPLOYEE"&&state.selectedIds.includes(participantId);
+        return contestant?{employeePoints:points,audiencePoints:0}:{employeePoints:0,audiencePoints:points===PHRASE_POINTS?10:0};
       }
       if(!correct) return {employeePoints:0,audiencePoints:0};
       const person=context.players.find(p=>p.id===participantId);
@@ -120,7 +127,7 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       }
       const selected=state.selectedIds.includes(participantId);
       // Same reward as the host's "Correct +100", given the moment the answer lands.
-      if(gameId==="picture-duel"||gameId==="who-is-it"||gameId==="spin-and-solve")
+      if(gameId==="picture-duel"||gameId==="who-is-it")
         return person?.category==="EMPLOYEE"&&selected?{employeePoints:100,audiencePoints:0}:{employeePoints:0,audiencePoints:10};
       if(gameId!=="fastest-finger"&&gameId!=="grand-final") return {employeePoints:0,audiencePoints:0};
       const elapsed=Math.max(0,context.now-(state.startedAt??context.now));
@@ -131,7 +138,7 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       const item=itemFor(state);
       const boxes=state.gameId==="mystery-gifts"?state.items.map((_,i)=>({id:String(i+1),label:["🎄","🎁","⭐","🔔","❄️"][i%5]+` ${i+1}`,claimed:state.claimedBoxIds.includes(String(i+1)),selected:state.selectedBoxId===String(i+1)})):undefined;
       let puzzle: string|undefined;
-      if(state.gameId==="spin-and-solve"&&item.word){const mask=(word:string)=>[...word].map(c=>c===" "?" ":state.revealedLetters.includes(c.toLocaleUpperCase())?c:"_" ).join(" ");puzzle=`${mask(item.word.en)} / ${mask(item.word.el)}`;}
+      if(state.gameId==="spin-and-solve"&&item.word) puzzle=`${maskPhrase(item.word.en,state.revealedLetters)} / ${maskPhrase(item.word.el,state.revealedLetters)}`;
       const publicReveal=state.revealed?(state.gameId==="mystery-gifts"?translated(item.reward,"en"):translated(item.answer,"en")||translated(item.word,"en")):undefined;
       return {
         gameId:state.gameId,category:translated(item.category,"en"),
@@ -148,12 +155,13 @@ function makeModule(gameId: keyof typeof metadata): GameModule<ChallengeState> {
       return {
         gameId:state.gameId,category:translated(item.category,language),prompt:translated(item.prompt,language),
         options:item.options?.[language],optionImages:item.optionImages,image:item.image,hint:translated(item.hint,language),
-        puzzle:state.gameId==="spin-and-solve"&&item.word?[...item.word[language]].map(c=>c===" "?" ":state.revealedLetters.includes(c.toLocaleUpperCase())?c:"_").join(" "):undefined,
+        puzzle:state.gameId==="spin-and-solve"&&item.word?maskPhrase(item.word[language],state.revealedLetters):undefined,
         puzzleCategory:translated(item.category,language),stage:translated(item.category,language),round:state.index+1,
         boxes:state.gameId==="mystery-gifts"?state.items.map((_,i)=>({id:String(i+1),label:["🎄","🎁","⭐","🔔","❄️"][i%5]+` ${i+1}`,claimed:state.claimedBoxIds.includes(String(i+1)),selected:state.selectedBoxId===String(i+1)})):undefined,
         reveal:state.gameId==="mystery-gifts"&&state.revealed?translated(item.reward,language):undefined,
         secretWord:secret?translated(item.word,language):undefined,taboo:secret?item.taboo?.[language]:undefined,
-        submitted:participantId in state.responses,promptIndex:state.index,finalistIds:state.selectedIds,...partyView(gameId,state),
+        submitted:gameId!=="spin-and-solve"&&participantId in state.responses,
+        ...(gameId==="spin-and-solve"?{triedLetters:state.revealedLetters,waitUntil:state.waits?.[participantId]}:{}),promptIndex:state.index,finalistIds:state.selectedIds,...partyView(gameId,state),
       };
     },
   };

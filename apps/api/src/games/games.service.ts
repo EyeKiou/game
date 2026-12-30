@@ -220,7 +220,7 @@ export class GamesService {
     const room = this.room(code);
     room.queue.push({ ...this.metadata(meta, room), queueId: randomUUID() });
     const defaults: Partial<Record<string, SelectionMode>> = {
-      "fastest-finger": "ALL_EMPLOYEES", "picture-duel": "DUEL", "who-is-it": "ALL_EMPLOYEES",
+      "fastest-finger": "ALL_EMPLOYEES", "picture-duel": "DUEL", "who-is-it": "ALL_EMPLOYEES", "spin-and-solve": "ALL_EMPLOYEES",
       "describe-the-word": "TEAMS", "find-it-first": "DUEL", "cup-tower": "MULTI",
       "balloon-burst": "MULTI", "balloon-battle": "MULTI", "cup-balance-battle": "MULTI", "toilet-paper-race": "MULTI", "ping-pong-football": "DUEL",
       "plate-wind": "MULTI", "waist-pendulum": "MULTI", "shake-the-box": "MULTI", "candy-cane-fishing": "MULTI", "elephant-bowling": "MULTI", "bottle-flip": "MULTI",
@@ -672,8 +672,12 @@ export class GamesService {
       throw new BadRequestException("This question is closed. The next one is coming up");
     const module = this.module(r);
     if (module) {
-      if (participantId in r.moduleState.responses)
-        throw new BadRequestException("You already submitted an answer for this prompt");
+      const refusal = module.refuseInput
+        ? module.refuseInput(r.moduleState, participantId, input, this.context(code, r))
+        : participantId in r.moduleState.responses
+          ? "You already submitted an answer for this prompt"
+          : undefined;
+      if (refusal) throw new BadRequestException(refusal);
       if (r.currentGame?.id === "mystery-gifts" && !r.selectedIds.includes(participantId))
         throw new BadRequestException("Only the selected player can choose a gift");
       const person = this.events.competitionParticipants(code).find(p => p.id === participantId);
@@ -698,9 +702,9 @@ export class GamesService {
     };
     this.checkSolved(code, r);
     this.changed(code);
-    // Other phones look the same until the question is solved or a gift is taken.
+    // Other phones look the same until the question is solved, a gift is taken or a letter is tried.
     this.rooms.scope(code).screensOnly =
-      !r.advance && r.currentGame?.id !== "mystery-gifts";
+      !r.advance && !["mystery-gifts", "spin-and-solve"].includes(r.currentGame?.id ?? "");
     return { accepted: true };
   }
   private initial(): EngineRoom {
