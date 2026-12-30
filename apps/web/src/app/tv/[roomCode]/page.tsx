@@ -27,6 +27,7 @@ import { TvLobby } from "@/components/tv/TvLobby";
 import { TvStage } from "@/components/tv/TvStage";
 import { ErrorText, Page, RoomCode } from "@/components/ui";
 import { VoteResults } from "@/components/VoteResults";
+import { usePicturesReady } from "@/hooks/usePicturesReady";
 import { useSecondsLeft } from "@/hooks/useSecondsLeft";
 import { useSpotlight, useTvRoom } from "@/hooks/useTvRoom";
 import { useTvSound } from "@/hooks/useTvSound";
@@ -118,6 +119,8 @@ const Scene = memo(function Scene({
   qr: string | null;
 }) {
   const isLit = useSpotlight(game.spotlight);
+  // Starts on the pictures during the intro, before TvStage is on screen.
+  usePicturesReady(game.moduleState);
   const connected = snapshot.participants.filter((p) => p.connected);
   if (game.state === "LOBBY")
     return (

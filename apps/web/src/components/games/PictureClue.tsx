@@ -20,6 +20,8 @@ export function PictureClue({
       data-clue
       className={cx("mx-auto rounded-2xl object-contain", sizes[size].photo)}
       src={src}
+      // Already decoded by usePicturesReady, so draw it in the same frame as the question.
+      decoding="sync"
       alt="Picture clue"
     />
   ) : (

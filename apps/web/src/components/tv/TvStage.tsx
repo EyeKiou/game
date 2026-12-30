@@ -1,12 +1,16 @@
 import { MysteryCurtainGrid } from "@/components/games/MysteryCurtainGrid";
 import { PictureClue } from "@/components/games/PictureClue";
+import { QuestionLoading } from "@/components/games/QuestionLoading";
 import { WordPuzzleBoard } from "@/components/games/WordPuzzleBoard";
 import { OptionLetter, OptionPicture } from "@/components/games/MultipleChoicePad";
+import { usePicturesReady } from "@/hooks/usePicturesReady";
 import { cx } from "@/lib/cx";
 import type { PublicModuleView } from "@gameon/types";
 
 /** The question on the TV, with the picture beside it when there is one. */
 export function TvStage({ view }: { view: PublicModuleView }) {
+  const picturesReady = usePicturesReady(view);
+  if (!picturesReady) return <QuestionLoading size="tv" />;
   // With options on screen the right one lights up; otherwise the answer gets its own panel.
   const revealsOption = !!view.reveal && !!view.options?.includes(view.reveal);
   return (

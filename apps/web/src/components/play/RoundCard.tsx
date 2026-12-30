@@ -5,8 +5,10 @@ import { GameIcon } from "@/components/games/GameIcon";
 import { MultipleChoicePad } from "@/components/games/MultipleChoicePad";
 import { MysteryCurtainGrid } from "@/components/games/MysteryCurtainGrid";
 import { PictureClue } from "@/components/games/PictureClue";
+import { QuestionLoading } from "@/components/games/QuestionLoading";
 import { WordPuzzleBoard } from "@/components/games/WordPuzzleBoard";
 import { Card, ErrorText, Notice } from "@/components/ui";
+import { usePicturesReady } from "@/hooks/usePicturesReady";
 import { useSecondsLeft } from "@/hooks/useSecondsLeft";
 import type { SendResult } from "@/hooks/usePlayerRoom";
 import { cx } from "@/lib/cx";
@@ -32,6 +34,10 @@ export function RoundCard({ game, participantId, lang, onAnswer }: Props) {
   // The question stays hidden until the round starts, so nobody gets a head start.
   const waiting =
     game.state === "GAME_INTRO" || game.state === "CONTESTANT_SELECTION";
+  // Called while waiting too, so the first picture is here before the round starts.
+  const picturesReady = usePicturesReady(view);
+  const loading = !waiting && !picturesReady;
+  const asking = !waiting && !loading;
   return (
     <Card className={cx(active && "ring-brand/30")}>
       {seconds !== null ? (
@@ -47,33 +53,37 @@ export function RoundCard({ game, participantId, lang, onAnswer }: Props) {
           {stateLabels[game.state][lang]}
         </div>
       )}
-      {!waiting && view.category && (
+      {asking && view.category && (
         <p className="text-xs font-semibold tracking-wide text-cyan uppercase">
           {view.category}
         </p>
       )}
-      <h1
-        className={cx(
-          "text-balance",
-          ((!waiting && view.prompt) || "").length > 80
-            ? "text-2xl"
-            : "text-3xl",
-        )}
-      >
-        {(!waiting && view.prompt) || game.prompt || t.watchTv}
-      </h1>
+      {loading ? (
+        <QuestionLoading size="phone" />
+      ) : (
+        <h1
+          className={cx(
+            "text-balance",
+            ((asking && view.prompt) || "").length > 80
+              ? "text-2xl"
+              : "text-3xl",
+          )}
+        >
+          {(asking && view.prompt) || game.prompt || t.watchTv}
+        </h1>
+      )}
       {waiting && (
         <>
           <GameBrief gameId={view.gameId} langs={[lang]} size="phone" />
           <p className="text-muted">{t.getReady}</p>
         </>
       )}
-      {!waiting && view.image && (
+      {asking && view.image && (
         <PictureClue image={view.image} size="phone" />
       )}
-      {!waiting && view.hint && <p className="text-muted">{view.hint}</p>}
-      {!waiting && view.puzzle && <WordPuzzleBoard puzzle={view.puzzle} />}
-      {active && (
+      {asking && view.hint && <p className="text-muted">{view.hint}</p>}
+      {asking && view.puzzle && <WordPuzzleBoard puzzle={view.puzzle} />}
+      {active && asking && (
         <Answer
           game={game}
           participantId={participantId}
@@ -81,7 +91,7 @@ export function RoundCard({ game, participantId, lang, onAnswer }: Props) {
           onAnswer={onAnswer}
         />
       )}
-      {!active && !waiting && <p className="text-muted">{t.watchTv}</p>}
+      {!active && asking && <p className="text-muted">{t.watchTv}</p>}
     </Card>
   );
 }
